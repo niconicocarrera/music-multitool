@@ -1,5 +1,11 @@
 # Music Multitool: PLAN.md
 
+> **Direction 2026-10-30: MULTI.** The app becomes a screen of scalable windows, one per module, with a
+> "voltage wizard" assistant that floats over them and operates them through natural language (tool
+> use, past plain RAG). v1 = window shell + Ask (this RAG) + DJ Transcode (`projects/dj-transcode/`);
+> marketplace designed, not built. Target roles: AI Product Designer, design engineer. Session-by-session
+> plan: `CAREER/proof-projects/music-multitool/BUILD-PROMPT.md`. The RAG described below becomes the Ask module.
+
 ## What It Is
 Standalone web app for music producers. Natural language gear integration Q&A, reduces forum rabbit holes, confusing manuals, and YouTube tutorials. RAG-based answer generation grounded strictly in uploaded source documents, with transparent confidence scoring.
 
