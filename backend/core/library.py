@@ -132,6 +132,14 @@ def _titled(db: Client, source_id: str) -> str:
     return manual[0]["title"]
 
 
+def device_of(db: Client, source_id: str) -> str:
+    """What to call the gear a manual is for. The database reads "Mavis Manual" as "Mavis"."""
+    manual = db.table("sources").select("*").eq("id", source_id).eq("flagged", False).execute().data
+    if not manual:
+        raise Refused(404, "That manual is no longer in the library.")
+    return manual[0].get("device") or manual[0]["title"]  # no device column before 001_device_filter.sql
+
+
 def find_word(db: Client, source_id: str, word: str) -> list[int]:
     """The file's page numbers that have this word, or these words in a row. Capitals do not matter."""
     words = word.split()

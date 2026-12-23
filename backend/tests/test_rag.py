@@ -111,3 +111,19 @@ def test_an_answer_comes_with_the_passages_it_was_written_from(make_db, make_chu
     [passage] = rag.query(make_db(chunks=[make_chunk(pages=PAGES)]), "q", None)["passages"]
     assert (passage["title"], passage["pages"]) == ("SP-404SX Manual", PAGES)
     assert rag.query(make_db(), "q", None)["passages"] == []
+
+
+def test_device_reaches_both_searches_and_the_cache_row(make_db, make_chunk, generated):
+    db = make_db(chunks=[make_chunk(90)])
+    rag.query(db, "q", None, device="SP-404SX")
+    assert db.rpcs["match_chunks"]["p_device"] == "SP-404SX"
+    assert db.rpcs["match_cache"]["p_device"] == "SP-404SX"
+    assert db.writes[0][2]["device"] == "SP-404SX"
+
+
+def test_no_device_searches_everything(make_db, make_chunk, generated):
+    db = make_db(chunks=[make_chunk(90)])
+    rag.query(db, "q", None)
+    assert "p_device" not in db.rpcs["match_chunks"]
+    assert "p_device" not in db.rpcs["match_cache"]
+    assert "device" not in db.writes[0][2]

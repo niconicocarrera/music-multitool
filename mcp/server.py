@@ -73,6 +73,10 @@ def _model_choice() -> tuple[dict, dict]:
     return fields, {"X-Model-Key": key} if key else {}
 
 
+def _device(device: str | None) -> dict:
+    return {"device": device.strip()} if device and device.strip() else {}
+
+
 def _reason(response: httpx.Response) -> str:
     try:
         detail = response.json()["detail"]
@@ -125,10 +129,12 @@ def is_refusal(answer: str, confidence: int, source_ids: list[str]) -> bool:
 
 
 @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-async def ask_gear(question: str) -> GearAnswer:
+async def ask_gear(question: str, device: str | None = None) -> GearAnswer:
     """Get a finished answer from the gear manuals, written by the model set on the server.
 
     Prefer `search_manuals`, which needs no model on the server.
+    Set `device` (such as "SP-404SX") when the question is about one device, and leave it out when it
+    is about several.
 
     The answer comes only from those manuals. If `refused` is true, the library does not cover the
     question: tell the user that, and do not fill the gap from your own knowledge or guess at
@@ -142,7 +148,7 @@ async def ask_gear(question: str) -> GearAnswer:
     async with make_client() as client:
         fields, headers = _model_choice()
         result = await _request(
-            client, "POST", "/query", json={"question": question, **fields}, headers=headers
+            client, "POST", "/query", json={"question": question, **_device(device), **fields}, headers=headers
         )
         sources = []
         for source_id in result["source_ids"]:
@@ -160,8 +166,11 @@ async def ask_gear(question: str) -> GearAnswer:
 
 
 @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-async def search_manuals(question: str) -> ManualSearch:
+async def search_manuals(question: str, device: str | None = None) -> ManualSearch:
     """Find the manual passages that match a question, and write the answer yourself from them.
+
+    Set `device` (such as "SP-404SX") when the question is about one device, and leave it out when it
+    is about several.
 
     No model runs on the server, so this costs its owner nothing. Use only what the passages say,
     and name the title and page you used, like (SP-404SX Manual, p. 47). If there is no page mark,
@@ -174,7 +183,7 @@ async def search_manuals(question: str) -> ManualSearch:
         raise ToolError("The question is empty.")
 
     async with make_client() as client:
-        result = await _request(client, "POST", "/retrieve", json={"question": question})
+        result = await _request(client, "POST", "/retrieve", json={"question": question, **_device(device)})
 
     return ManualSearch(
         refused=not result["passages"],

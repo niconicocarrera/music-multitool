@@ -1,10 +1,17 @@
--- Vector similarity search for chunks
--- Joins source metadata so RAG can score confidence without extra queries
+-- "SP-404SX", "sp404sx" and "SP 404 SX Owner's Manual v2" are the same device.
+create or replace function device_key(name text) returns text
+language sql immutable
+as $$
+  select lower(regexp_replace(
+    regexp_replace(name, '(.)\s*((owner|user)[''’]?s?\s*)?manual.*$', '\1', 'i'), '[^a-zA-Z0-9]', '', 'g'))
+$$;
+
 create or replace function match_chunks(
   query_embedding vector(384),
   match_threshold float,
   match_count int,
-  p_user_id uuid default null
+  p_user_id uuid default null,
+  p_device text default null
 )
 returns table (
   id uuid,
@@ -33,16 +40,20 @@ as $$
       s.tier = 'high'
       or (s.tier = 'user' and s.uploaded_by = p_user_id)
     )
+    and (p_device is null or device_key(coalesce(s.device, s.title)) = device_key(p_device))
     and 1 - (c.embedding <=> query_embedding) > match_threshold
-  order by c.embedding <=> query_embedding
+  -- "+ 0" compares every row and leaves the index alone. The index looks at one part in a hundred and
+  -- filters afterwards, so a search kept to one device often found nothing. Exact is fast at this size.
+  order by (c.embedding <=> query_embedding) + 0
   limit match_count;
 $$;
 
--- Vector similarity search for answer cache
+-- An answer found for one device is never served for another, or for a question with no device.
 create or replace function match_cache(
   query_embedding vector(384),
   match_threshold float,
-  match_count int
+  match_count int,
+  p_device text default null
 )
 returns table (
   id uuid,
@@ -55,14 +66,16 @@ returns table (
 language sql stable
 as $$
   select
-    id,
-    answer,
-    confidence_score,
-    source_ids,
-    hit_count,
-    1 - (question_embedding <=> query_embedding) as similarity
-  from answer_cache
-  where 1 - (question_embedding <=> query_embedding) > match_threshold
-  order by question_embedding <=> query_embedding
+    a.id,
+    a.answer,
+    a.confidence_score,
+    a.source_ids,
+    a.hit_count,
+    1 - (a.question_embedding <=> query_embedding) as similarity
+  from answer_cache a
+  where
+    device_key(a.device) is not distinct from device_key(p_device)
+    and 1 - (a.question_embedding <=> query_embedding) > match_threshold
+  order by (a.question_embedding <=> query_embedding) + 0
   limit match_count;
 $$;

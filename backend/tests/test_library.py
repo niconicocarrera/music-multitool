@@ -250,3 +250,31 @@ def test_a_word_cannot_be_found_before_page_numbers(client, store):
     store.tables["sources"] = [{"id": "old", "title": "Old", "flagged": False}]
     store.tables["chunks"] = [{"source_id": "old", "chunk_index": 0, "content": "sync", "pages": None}]
     assert client.get("/sources/old/find", params={"word": "sync"}).status_code == 409
+
+
+def test_a_question_can_be_kept_to_one_manual(client, store, monkeypatch):
+    asked = []
+
+    def rpc(name, params):
+        asked.append(params.get("p_device"))
+        if "p_device" in params and store.broken.get("rpc"):
+            raise store.broken["rpc"]
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=[]))
+
+    store.rpc = rpc
+    monkeypatch.setattr("core.rag.embed", lambda text: [0.0])
+    store.tables["sources"] = [
+        {"id": "a", "title": "Moog Mavis Manual", "flagged": False},
+        {"id": "b", "title": "SP-404SX Manual", "device": "SP-404SX", "flagged": False},
+        {"id": "c", "title": "Half saved", "flagged": True},
+    ]
+    ask = lambda path="/retrieve", **body: client.post(path, json={"question": "q", **body})  # noqa: E731
+    assert [ask(manual="a").status_code, ask(manual="b").status_code, ask().status_code] == [200] * 3
+    assert asked == ["Moog Mavis Manual", "SP-404SX", None], "a manual with no device goes by its title"
+    assert ask(manual="c").status_code == ask(manual="gone").status_code == 404
+
+    store.broken["rpc"] = APIError({"code": "PGRST202", "message": "no such function"})
+    for path in ("/retrieve", "/query"):
+        reply = ask(path, manual="a")
+        assert reply.status_code == 409 and "001_device_filter.sql" in reply.json()["detail"]
+    assert ask().status_code == 200, "without the database step, asking every manual still works"
