@@ -91,3 +91,17 @@ Confidence score (0–100) is derived from chunk similarity + tier weighting. Sh
 - Community features, shared libraries
 - Mobile-optimized layout
 - Session search / tagging
+
+## What is left (2026-12-22)
+
+Done: MCP server, own-model support, tests and CI, runbook, container (built and started in CI, not deployed).
+
+1. **Check the 25 eval questions by hand** (`eval/questions.jsonl`), and add real questions from the desk. No result is published before that.
+2. **Remove the duplicate SP-404SX manual** and the empty one. Copies take places in the top six. Then record the baseline as `eval/results-baseline.json`.
+3. **Device filter**: written and tested on branch `device-filter`. Run `backend/db/migrations/001_device_filter.sql` on the live database, merge the branch, then rerun with `--device` into `eval/results-after.json`.
+4. **Load more manuals.** Only the SP-404SX and BeatStep Pro are in the library.
+5. **Search misses that neither fix covers**, to look at next: text from the other languages in the SP-404SX manual competes with the English, and some right passages score just under the 0.75 floor. Lowering the floor also lets loosely related passages through, so measure it first.
+6. **Deploy.** Needs a rate limit, and a decision on which manuals may be served in public.
+7. Stretch: a small router and retrieval sub-agent flow. Not started.
+
+Not checked: the OpenRouter sign-in, and a successful answer from a paid provider. The Ollama path and the rejected-key messages were checked.
