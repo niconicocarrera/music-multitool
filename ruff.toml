@@ -1,0 +1,9 @@
+[lint]
+# Errors only. Style rules would rewrite files this lint was added on top of.
+select = ["E", "F"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# These files change the environment or sys.path before importing project modules.
+"backend/main.py" = ["E402"]
+"mcp/tests/test_server.py" = ["E402"]

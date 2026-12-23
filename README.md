@@ -1,5 +1,7 @@
 # Music Multitool
 
+[![CI](https://github.com/niconicocarrera/music-multitool/actions/workflows/ci.yml/badge.svg)](https://github.com/niconicocarrera/music-multitool/actions/workflows/ci.yml)
+
 A retrieval question-answering tool for music gear that is built to refuse.
 
 Most RAG demos optimize for answering. The interesting engineering problem is the opposite:
@@ -47,7 +49,7 @@ than one drawn from a manufacturer manual.
 | Backend | FastAPI |
 | Database | Supabase, pgvector |
 | Embeddings | fastembed, BAAI/bge-small-en-v1.5, 384-dim, local |
-| Generation | Claude API |
+| Generation | Claude, or the caller's own model |
 
 ## Layout
 
@@ -67,7 +69,8 @@ frontend/src/
 
 ## Running it
 
-Backend needs `ANTHROPIC_API_KEY`, `SUPABASE_URL`, and `SUPABASE_KEY` in the environment.
+Backend needs `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in the environment. `ANTHROPIC_API_KEY` is
+optional: see [Bring your own model](#bring-your-own-model).
 Frontend config is in `frontend/.env.example`. Apply `backend/db/schema.sql` and
 `backend/db/functions.sql` to a Supabase project with the `vector` extension enabled.
 
@@ -75,6 +78,69 @@ Frontend config is in `frontend/.env.example`. Apply `backend/db/schema.sql` and
 cd backend  && pip install -r requirements.txt && uvicorn main:app --reload
 cd frontend && npm install && npm run dev
 ```
+
+## Ask it from Claude Code (MCP server)
+
+`mcp/` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code can use the manual
+library as a tool.
+
+Setup, with the backend running on port 8000:
+
+```bash
+python3 -m venv mcp/.venv
+mcp/.venv/bin/pip install -r mcp/requirements.txt
+claude mcp list   # .mcp.json registers it; approve it when Claude Code asks
+```
+
+| Tool | Who writes the answer | Returns |
+|---|---|---|
+| `search_manuals(question)` | The Claude you are already talking to | `refused`, `confidence`, `low_confidence`, `passages` |
+| `ask_gear(question)` | A model on the server, or your own | `answer`, `refused`, `confidence`, `low_confidence`, `from_cache`, `sources` |
+
+`search_manuals` needs no model on the server, so it costs the person hosting it nothing. To have
+`ask_gear` use your own model, set `MULTITOOL_PROVIDER`, `MULTITOOL_MODEL` and `MULTITOOL_MODEL_KEY`.
+
+**Contract.** `refused` is true when retrieval found nothing. For `ask_gear` it is also true when the
+answer opens with the refusal sentence the model is told to use. The tool descriptions tell Claude to
+pass a refusal on and not fill the gap. A backend that is down, slow or broken is a tool error, never
+an answer.
+
+**Why it goes over HTTP.** The server calls the public API and imports no backend code. That is how
+you wrap a system you do not own, and it means a deployed backend is one setting away:
+`MULTITOOL_API_URL` (default `http://localhost:8000`).
+
+## Bring your own model
+
+`POST /query` takes an optional `provider` and `model`, with the key in an `X-Model-Key` header. The
+web app has the same settings under **Model**.
+
+| Provider | Needs |
+|---|---|
+| `openrouter` | An OpenRouter key, or "Connect OpenRouter" in the web app |
+| `huggingface` | A Hugging Face token that can call Inference Providers |
+| `anthropic` | An Anthropic API key |
+| `ollama` | `OLLAMA_BASE_URL` set on the server; no key |
+
+- The key is used for that one call. The server does not store or log it, and the web app keeps it in
+  memory only, so a refresh clears it.
+- Leave `ANTHROPIC_API_KEY` unset on a public server. Every caller then has to bring a model, and
+  nobody can spend the owner's credit.
+- Answers from a caller's model are never written to the shared cache.
+- Refusing is partly the model's job. If retrieval finds loosely related passages, a small model may
+  ramble where a larger one refuses.
+
+## Testing
+
+```bash
+cd backend && pip install -r requirements-dev.txt && python -m pytest
+cd mcp     && pip install -r requirements-dev.txt && python -m pytest
+```
+
+Covered: chunk size and overlap, confidence scoring, retrieval thresholds, the refusal and cache
+paths, model choice and provider errors, and both MCP tools called through a real MCP client session.
+
+CI runs lint and these tests on every push and pull request to `main`. It has no secrets, so Supabase
+and every model provider are stubbed. Live retrieval and real model calls are only checked by hand.
 
 ## Status
 
