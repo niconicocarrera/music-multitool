@@ -1,15 +1,10 @@
 import './ConfidenceMeter.css'
 
 interface Props {
+  /** How trusted the sources are. It does not rate the answer. */
   score: number
   sourceCount?: number
   fromCache?: boolean
-}
-
-function getLabel(score: number): string {
-  if (score >= 75) return 'High confidence'
-  if (score >= 55) return 'Medium confidence'
-  return 'Low confidence'
 }
 
 function getColor(score: number): string {
@@ -20,7 +15,6 @@ function getColor(score: number): string {
 
 export function ConfidenceMeter({ score, sourceCount, fromCache }: Props) {
   const color = getColor(score)
-  const label = getLabel(score)
 
   return (
     <div className="confidence-meter">
@@ -36,7 +30,7 @@ export function ConfidenceMeter({ score, sourceCount, fromCache }: Props) {
       </div>
       <div className="confidence-meter__meta">
         <span className="confidence-meter__label" style={{ color }}>
-          {label}, {score}%
+          Source trust, {score}%
         </span>
         {sourceCount !== undefined && (
           <span className="confidence-meter__sources">

@@ -3,6 +3,7 @@
 ## 2026-12-23
 
 - Removed the duplicate SP-404SX manual and an empty entry from the live library. Two manuals remain: SP-404SX and BeatStep Pro. Search no longer returns repeated passages.
+- Set both official manuals to 85, the app's default for approved sources (they were stored at 50). The app now calls the number "Source trust", since it rates the sources and not the answer.
 
 ## 2026-12-22
 

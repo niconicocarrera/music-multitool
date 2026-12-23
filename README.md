@@ -13,8 +13,8 @@ a fabricated MIDI channel value costs you an hour at the desk.
 
 Ask a natural-language question about MIDI routing, signal flow, DAW integration, or hardware
 setup. The answer is grounded strictly in documents you have uploaded, cites the sources it drew
-from, renders a Mermaid diagram when a signal chain needs one, and carries a visible confidence
-score. When the sources do not cover the question, it says so rather than guessing.
+from, renders a Mermaid diagram when a signal chain needs one, and carries a visible
+source trust score. When the sources do not cover the question, it says so rather than guessing.
 
 ## How it works
 
@@ -36,10 +36,10 @@ every ingested chunk is embedded at zero marginal cost. Only generation hits an 
 rather than string equality, so "how do I clock the SP404 from Ableton" hits the cache entry for
 "syncing SP404SX to Ableton Live". Repeat questions cost nothing.
 
-**Confidence is derived, not asserted.** Sources carry a tier (`high` for vetted documents,
+**Source trust is derived, not asserted.** Sources carry a tier (`high` for vetted documents,
 `user` for anything uploaded and unreviewed). The score on each answer is a weighted average
 across the retrieved chunks, so an answer assembled from unreviewed uploads visibly scores lower
-than one drawn from a manufacturer manual.
+than one drawn from a manufacturer manual. It rates the sources, not the answer.
 
 ## Stack
 
