@@ -22,7 +22,7 @@ create table chunks (
   id uuid primary key default gen_random_uuid(),
   source_id uuid not null references sources(id) on delete cascade,
   content text not null,
-  embedding vector(1536),
+  embedding vector(384),
   chunk_index integer not null,
   token_count integer,
   created_at timestamptz not null default now()
@@ -35,7 +35,7 @@ create index on chunks using ivfflat (embedding vector_cosine_ops) with (lists =
 create table answer_cache (
   id uuid primary key default gen_random_uuid(),
   question text not null,
-  question_embedding vector(1536),
+  question_embedding vector(384),
   answer text not null,
   confidence_score integer not null,
   source_ids uuid[] not null,
@@ -58,11 +58,33 @@ create table questions (
   created_at timestamptz not null default now()
 );
 
+-- Chat sessions and their messages
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  title text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table messages (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references sessions(id) on delete cascade,
+  role text not null,
+  content text not null,
+  confidence_score integer,
+  low_confidence boolean,
+  source_ids uuid[],
+  from_cache boolean,
+  created_at timestamptz not null default now()
+);
+
 -- RLS policies
 alter table sources enable row level security;
 alter table chunks enable row level security;
 alter table questions enable row level security;
 alter table answer_cache enable row level security;
+alter table sessions enable row level security;
+alter table messages enable row level security;
 
 -- High-level sources visible to all authenticated users
 create policy "high sources visible to all" on sources

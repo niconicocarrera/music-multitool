@@ -1,7 +1,7 @@
 -- Vector similarity search for chunks
 -- Joins source metadata so RAG can score confidence without extra queries
 create or replace function match_chunks(
-  query_embedding vector(1536),
+  query_embedding vector(384),
   match_threshold float,
   match_count int,
   p_user_id uuid default null
@@ -40,7 +40,7 @@ $$;
 
 -- Vector similarity search for answer cache
 create or replace function match_cache(
-  query_embedding vector(1536),
+  query_embedding vector(384),
   match_threshold float,
   match_count int
 )
