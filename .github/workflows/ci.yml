@@ -24,6 +24,18 @@ jobs:
           cache: pip
           cache-dependency-path: ${{ matrix.part }}/requirements*.txt
       - run: pip install -r ${{ matrix.part }}/requirements-dev.txt ruff==0.17.8
-      - run: ruff check ${{ matrix.part }}
+      - run: ruff check ${{ matrix.part }} eval
       - run: python -m pytest -q
         working-directory: ${{ matrix.part }}
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t multitool backend
+      - name: The container starts, and serves no unprotected routes
+        run: |
+          docker run -d --name multitool -p 8000:8000 multitool
+          curl --silent --retry 20 --retry-delay 1 --retry-all-errors --fail localhost:8000/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/admin/sources)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/sessions)" = 404

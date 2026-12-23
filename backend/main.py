@@ -36,11 +36,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(ingest_router)
 app.include_router(query_router)
 app.include_router(sources_router)
-app.include_router(admin_router)
-app.include_router(sessions_router)
+
+# Uploads, admin and chat history have no login yet, so a public server does not serve them at all.
+if os.environ.get("PUBLIC_MODE", "").lower() != "true":
+    app.include_router(ingest_router)
+    app.include_router(admin_router)
+    app.include_router(sessions_router)
 
 
 @app.get("/health")
