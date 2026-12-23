@@ -1,6 +1,5 @@
-import os
-import anthropic
 from supabase import Client
+from core import llm
 from core.embeddings import embed  # synchronous, fastembed runs locally
 from core.confidence import score_from_chunks, CACHE_THRESHOLD, LOW_CONFIDENCE_THRESHOLD
 
@@ -37,26 +36,40 @@ def search_chunks(db: Client, question_embedding: list[float], user_id: str | No
     return result.data or []
 
 
-def generate_answer(question: str, chunks: list[dict]) -> str:
+def generate_answer(question: str, chunks: list[dict], choice: llm.ModelChoice) -> str:
     context = "\n\n---\n\n".join(
         f"[Source: {c['source_title']} | {c['tier'].upper()}]\n{c['content']}" for c in chunks
     )
-    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-    message = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1500,
-        system=SYSTEM_PROMPT,
-        messages=[
+    return llm.complete(choice, SYSTEM_PROMPT, f"Sources:\n{context}\n\nQuestion: {question}")
+
+
+def retrieve(db: Client, question: str, user_id: str | None) -> dict:
+    """Search only: the passages and their score, with no model call and no cost."""
+    chunks = search_chunks(db, embed(question), user_id)
+    confidence = score_from_chunks(chunks)
+    return {
+        "confidence_score": confidence,
+        "low_confidence": confidence < LOW_CONFIDENCE_THRESHOLD,
+        "passages": [
             {
-                "role": "user",
-                "content": f"Sources:\n{context}\n\nQuestion: {question}",
+                "source_id": c["source_id"],
+                "title": c["source_title"],
+                "content": c["content"],
+                "similarity": round(c["similarity"], 3),
             }
+            for c in chunks
         ],
-    )
-    return message.content[0].text
+    }
 
 
-def query(db: Client, question: str, user_id: str | None) -> dict:
+def query(
+    db: Client,
+    question: str,
+    user_id: str | None,
+    provider: str | None = None,
+    model: str | None = None,
+    api_key: str | None = None,
+) -> dict:
     question_embedding = embed(question)
 
     cached = search_cache(db, question_embedding)
@@ -80,11 +93,14 @@ def query(db: Client, question: str, user_id: str | None) -> dict:
             "low_confidence": True,
         }
 
-    answer = generate_answer(question, chunks)
+    choice = llm.choose(provider, model, api_key)
+    answer = generate_answer(question, chunks, choice)
     confidence = score_from_chunks(chunks)
     source_ids = list({c["source_id"] for c in chunks})
 
-    if confidence >= CACHE_THRESHOLD:
+    # The cache is shared, so only the server's own model may write to it. A caller's model could
+    # otherwise put a bad answer in front of everyone else.
+    if choice.owned_by_server and confidence >= CACHE_THRESHOLD:
         db.table("answer_cache").insert(
             {
                 "question": question,
