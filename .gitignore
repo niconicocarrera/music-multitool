@@ -10,3 +10,6 @@ node_modules/
 dist/
 .venv/
 venv/
+
+# Eval results stay local until the questions are checked by hand
+eval/results-draft.json
