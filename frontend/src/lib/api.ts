@@ -1,16 +1,24 @@
 import type { QueryResponse, Source, Session, Message } from '../types'
+import { getModel } from './model'
 
 // In dev, Vite proxies /api → localhost:8000
 // In production, VITE_API_URL points to the deployed Railway backend
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 export async function askQuestion(question: string): Promise<QueryResponse> {
+  const own = getModel()
   const res = await fetch(`${BASE}/query`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(own?.key ? { 'X-Model-Key': own.key } : {}),
+    },
+    body: JSON.stringify({ question, provider: own?.provider, model: own?.model }),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) {
+    const body = await res.json().catch(() => null) as { detail?: unknown } | null
+    throw new Error(typeof body?.detail === 'string' ? body.detail : '')
+  }
   return res.json()
 }
 

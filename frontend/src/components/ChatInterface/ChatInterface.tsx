@@ -102,11 +102,13 @@ export function ChatInterface({ sessionId, onSessionCreated, deviceFilters = [],
           from_cache: result.from_cache,
         }).catch(() => {})
       }
-    } catch {
+    } catch (error) {
       const errorMsg: Message = {
         id: crypto.randomUUID(),
         role: 'assistant',
-        content: 'Something went wrong. Check that the backend is running and try again.',
+        content: error instanceof Error && error.message
+          ? `${error.message} You can change your model under Model.`
+          : 'Something went wrong. Check that the backend is running and try again.',
         confidence_score: 0,
         low_confidence: true,
         source_ids: [],

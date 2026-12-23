@@ -3,21 +3,23 @@ import type { User } from '@supabase/supabase-js'
 import { ChatInterface } from './components/ChatInterface/ChatInterface'
 import { SourceUpload } from './components/SourceUpload/SourceUpload'
 import { AdminPanel } from './components/AdminPanel/AdminPanel'
+import { ModelSettings } from './components/ModelSettings/ModelSettings'
 import { GearSidebar } from './components/GearSidebar/GearSidebar'
 import { listSessions, deleteSession } from './lib/api'
 import { supabase, signInWithGoogle, signOut } from './lib/supabase'
+import { isReturningFromOpenRouter } from './lib/model'
 import type { Session } from './types'
 import './styles/global.css'
 import './App.css'
 
 const SESSION_KEY = 'mmt_session_id'
 
-type View = 'chat' | 'sources' | 'admin'
+type View = 'chat' | 'sources' | 'model' | 'admin'
 
 const IS_ADMIN = import.meta.env.VITE_IS_ADMIN === 'true'
 
 export default function App() {
-  const [view, setView] = useState<View>('chat')
+  const [view, setView] = useState<View>(() => isReturningFromOpenRouter() ? 'model' : 'chat')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [deviceFilters, setDeviceFilters] = useState<string[]>([])
   const [sessionId, setSessionId] = useState<string | null>(
@@ -97,6 +99,12 @@ export default function App() {
             onClick={() => { setView('sources'); setHistoryOpen(false) }}
           >
             Sources
+          </button>
+          <button
+            className={`nav__link ${view === 'model' ? 'nav__link--active' : ''}`}
+            onClick={() => { setView('model'); setHistoryOpen(false) }}
+          >
+            Model
           </button>
           {IS_ADMIN && (
             <button
@@ -191,6 +199,7 @@ export default function App() {
                 />
               )}
               {view === 'sources' && <SourceUpload />}
+              {view === 'model' && <ModelSettings />}
               {view === 'admin' && IS_ADMIN && <AdminPanel />}
             </>
           )}
