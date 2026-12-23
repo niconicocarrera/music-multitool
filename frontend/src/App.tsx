@@ -79,7 +79,7 @@ export default function App() {
           >
             ☰
           </button>
-          <div className="nav__logo">Music Multitool</div>
+          <div className="nav__logo">MULTI</div>
         </div>
         <div className="nav__links">
           <button

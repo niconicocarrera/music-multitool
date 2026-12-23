@@ -71,10 +71,12 @@ export function AnswerRenderer({ message }: Props) {
     : { summary: '', detail: null }
 
   const hasDetail = detail || segments.length > 1
+  // A refusal or an error used no sources, so there is nothing to rate.
+  const hasSources = !!message.source_ids?.length
 
   return (
     <div className="answer-assistant">
-      {message.low_confidence && (
+      {message.low_confidence && hasSources && (
         <div className="answer-warning">
           Unverified sources. Treat as a starting point and verify independently.
         </div>
@@ -111,7 +113,7 @@ export function AnswerRenderer({ message }: Props) {
         <DiagramRenderer chart={segments[0].content} />
       )}
 
-      {message.confidence_score !== undefined && (
+      {message.confidence_score !== undefined && hasSources && (
         <div className="answer-footer">
           <ConfidenceMeter
             score={message.confidence_score}

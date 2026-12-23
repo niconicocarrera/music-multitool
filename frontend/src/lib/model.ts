@@ -28,7 +28,7 @@ export async function startOpenRouterSignIn() {
     callback_url: window.location.origin + window.location.pathname,
     code_challenge: base64url(new Uint8Array(digest)),
     code_challenge_method: 'S256',
-    key_label: 'Music Multitool',
+    key_label: 'MULTI',
     limit: '5',
   })
   window.location.assign(`https://openrouter.ai/auth?${params}`)
