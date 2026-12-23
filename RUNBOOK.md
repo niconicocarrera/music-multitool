@@ -1,0 +1,49 @@
+# Runbook
+
+How to run Music Multitool, and what to do when it breaks. Background is in [README.md](README.md).
+
+## Set up
+
+1. Supabase project with the `vector` extension. Run `backend/db/schema.sql`, then `backend/db/functions.sql`, in the SQL editor.
+2. `backend/.env` holds `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`. Never commit it. The service key bypasses all row security.
+3. Optional: `ANTHROPIC_API_KEY`, so the server can write answers itself. Without it, callers bring a model, or use `search_manuals`.
+4. `cd backend && pip install -r requirements.txt && uvicorn main:app --port 8000`
+
+## Check it is alive
+
+```bash
+curl localhost:8000/health     # the process is up
+curl localhost:8000/sources    # the database is up too
+curl -X POST localhost:8000/retrieve -H 'Content-Type: application/json' -d '{"question":"How do I change the BPM of a sample on the SP-404SX?"}'
+```
+
+The last one should return passages. It uses no model and costs nothing.
+
+## When it breaks
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| `/health` works, `/sources` gives 500 and the log says the host name cannot be found | Supabase paused the project. Free projects pause after about a week of low activity | Resume it in the Supabase dashboard, wait a few minutes, retry |
+| "Anthropic rejected the key" (HTTP 401) | The key is wrong or was revoked | Replace it in `backend/.env` and restart. `search_manuals` keeps working meanwhile |
+| "out of credit" (402) or "rate limiting" (429) | The limit on whichever key was used | Top up, wait, or choose another provider |
+| An old answer after a manual changed | The answer cache has no expiry. A question at 0.92 similarity or above returns the stored answer | `delete from answer_cache;` in the SQL editor. It only holds copies of answers |
+| "I don't have documentation" for something the manual covers | No passage scored above 0.75, or duplicate manuals filled the six places | Look at `/retrieve` for that question. Remove duplicates, then rerun the eval before changing the floor |
+| An answer about the wrong device | The passages came from another manual | Name the device in the question, and check the titles in `/retrieve` |
+| The first question after a start is slow | The embedding model is loading | Wait. The container image already includes it |
+
+## Measure a change
+
+`python eval/run_eval.py --answers claude-code --out eval/results-draft.json` runs the questions in `eval/questions.jsonl`. Claude Code writes the answers on your Claude plan, so it needs no API key. Run it before and after any change to search.
+
+## Put it on the internet
+
+- `PUBLIC_MODE=true` (the default in the container) turns off uploads, admin and chat history, because they have no login.
+- Leave `ANTHROPIC_API_KEY` unset, or callers spend your credit.
+- There is no rate limit yet. Put one in front before sharing the address.
+- Manuals belong to their makers. Check you may share the text before serving passages to the public.
+
+`docker compose up --build` runs the same container locally. Use `PUBLIC_MODE=false docker compose up` to upload manuals.
+
+## Hand it over
+
+The new owner needs their own Supabase project, the manuals (upload them again), and this file. Do not pass on keys: create new ones and revoke the old.

@@ -139,8 +139,17 @@ cd mcp     && pip install -r requirements-dev.txt && python -m pytest
 Covered: chunk size and overlap, confidence scoring, retrieval thresholds, the refusal and cache
 paths, model choice and provider errors, and both MCP tools called through a real MCP client session.
 
-CI runs lint and these tests on every push and pull request to `main`. It has no secrets, so Supabase
+CI runs lint and these tests on every push and pull request to `main`, then builds the container and
+checks that it starts. It has no secrets, so Supabase
 and every model provider are stubbed. Live retrieval and real model calls are only checked by hand.
+
+### Search quality
+
+`eval/questions.jsonl` holds 25 questions with the expected line from the manual, and
+`eval/run_eval.py` scores the running backend against them by text match, with no model as judge.
+The questions are drafts until they are checked by hand, so there are no results here yet.
+
+Running and fixing it: [RUNBOOK.md](RUNBOOK.md).
 
 ## Status
 
