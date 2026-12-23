@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-23
+
+- Removed the duplicate SP-404SX manual and an empty entry from the live library. Two manuals remain: SP-404SX and BeatStep Pro. Search no longer returns repeated passages.
+
 ## 2026-12-22
 
 - Added an MCP server (`search_manuals`, `ask_gear`). Proven from real Claude Code sessions: a correct SP-404SX answer checked against the manual, and a refusal for a synth that is not in the library.
