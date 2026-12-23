@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
 
@@ -39,3 +38,21 @@ jobs:
           curl --silent --retry 20 --retry-delay 1 --retry-all-errors --fail localhost:8000/health
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/admin/sources)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/sessions)" = 404
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      DB: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schema, functions, then the migration on a database shaped like the live one
+        run: |
+          psql "$DB" -v ON_ERROR_STOP=1 -f backend/db/tests/supabase_stub.sql -f backend/db/schema.sql -f backend/db/functions.sql
+          psql "$DB" -v ON_ERROR_STOP=1 -f backend/db/tests/device_filter.sql

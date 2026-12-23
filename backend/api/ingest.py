@@ -26,6 +26,7 @@ async def ingest_pdf(
     file: UploadFile = File(...),
     title: str = Form(...),
     gear_tags: str = Form(default=""),
+    device: str | None = Form(default=None),
     db: Client = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".pdf"):
@@ -38,7 +39,8 @@ async def ingest_pdf(
 
     tags = [t.strip() for t in gear_tags.split(",") if t.strip()]
     source_result = db.table("sources").insert(
-        {"title": title, "source_type": "pdf", "tier": "high", "filename": file.filename, "gear_tags": tags}
+        {"title": title, "source_type": "pdf", "tier": "high", "filename": file.filename, "gear_tags": tags,
+         **({"device": device} if device else {})}
     ).execute()
     source_id = source_result.data[0]["id"]
 
@@ -53,6 +55,7 @@ async def ingest_url(
     url: str = Form(...),
     title: str = Form(...),
     gear_tags: str = Form(default=""),
+    device: str | None = Form(default=None),
     db: Client = Depends(get_db),
 ):
     import httpx
@@ -91,7 +94,8 @@ async def ingest_url(
     chunks = chunk_text(raw_text)
     tags = [t.strip() for t in gear_tags.split(",") if t.strip()]
     source_result = db.table("sources").insert(
-        {"title": title, "source_type": "url", "tier": "high", "url": url, "gear_tags": tags}
+        {"title": title, "source_type": "url", "tier": "high", "url": url, "gear_tags": tags,
+         **({"device": device} if device else {})}
     ).execute()
     source_id = source_result.data[0]["id"]
 

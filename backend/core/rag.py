@@ -18,20 +18,28 @@ Rules:
 - Never fabricate settings, CC numbers, channel values, or device behavior."""
 
 
-def search_cache(db: Client, question_embedding: list[float]) -> dict | None:
+def _device_filter(device: str | None) -> dict:
+    return {"p_device": device} if device else {}
+
+
+def search_cache(db: Client, question_embedding: list[float], device: str | None = None) -> dict | None:
     result = db.rpc(
         "match_cache",
-        {"query_embedding": question_embedding, "match_threshold": CACHE_SIMILARITY_THRESHOLD, "match_count": 1},
+        {"query_embedding": question_embedding, "match_threshold": CACHE_SIMILARITY_THRESHOLD, "match_count": 1,
+         **_device_filter(device)},
     ).execute()
     if result.data:
         return result.data[0]
     return None
 
 
-def search_chunks(db: Client, question_embedding: list[float], user_id: str | None) -> list[dict]:
+def search_chunks(
+    db: Client, question_embedding: list[float], user_id: str | None, device: str | None = None
+) -> list[dict]:
     result = db.rpc(
         "match_chunks",
-        {"query_embedding": question_embedding, "match_threshold": 0.75, "match_count": TOP_K, "p_user_id": user_id},
+        {"query_embedding": question_embedding, "match_threshold": 0.75, "match_count": TOP_K, "p_user_id": user_id,
+         **_device_filter(device)},
     ).execute()
     return result.data or []
 
@@ -43,9 +51,9 @@ def generate_answer(question: str, chunks: list[dict], choice: llm.ModelChoice) 
     return llm.complete(choice, SYSTEM_PROMPT, f"Sources:\n{context}\n\nQuestion: {question}")
 
 
-def retrieve(db: Client, question: str, user_id: str | None) -> dict:
+def retrieve(db: Client, question: str, user_id: str | None, device: str | None = None) -> dict:
     """Search only: the passages and their score, with no model call and no cost."""
-    chunks = search_chunks(db, embed(question), user_id)
+    chunks = search_chunks(db, embed(question), user_id, device)
     confidence = score_from_chunks(chunks)
     return {
         "confidence_score": confidence,
@@ -69,10 +77,11 @@ def query(
     provider: str | None = None,
     model: str | None = None,
     api_key: str | None = None,
+    device: str | None = None,
 ) -> dict:
     question_embedding = embed(question)
 
-    cached = search_cache(db, question_embedding)
+    cached = search_cache(db, question_embedding, device)
     if cached:
         db.table("answer_cache").update({"hit_count": cached["hit_count"] + 1}).eq("id", cached["id"]).execute()
         return {
@@ -83,7 +92,7 @@ def query(
             "low_confidence": cached["confidence_score"] < LOW_CONFIDENCE_THRESHOLD,
         }
 
-    chunks = search_chunks(db, question_embedding, user_id)
+    chunks = search_chunks(db, question_embedding, user_id, device)
     if not chunks:
         return {
             "answer": "I don't have documentation for this yet. Try uploading the relevant manual or a forum source.",
@@ -108,6 +117,7 @@ def query(
                 "answer": answer,
                 "confidence_score": confidence,
                 "source_ids": source_ids,
+                **({"device": device} if device else {}),
             }
         ).execute()
 

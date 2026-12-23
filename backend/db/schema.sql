@@ -13,6 +13,7 @@ create table sources (
   confidence_score integer not null default 50 check (confidence_score between 0 and 100),
   flagged boolean not null default false,
   gear_tags text[] default '{}',
+  device text,
   created_at timestamptz not null default now(),
   reviewed_at timestamptz
 );
@@ -40,6 +41,7 @@ create table answer_cache (
   confidence_score integer not null,
   source_ids uuid[] not null,
   hit_count integer not null default 0,
+  device text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

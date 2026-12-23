@@ -164,3 +164,13 @@ async def test_search_with_no_passages_is_a_refusal(backend):
 def test_api_url_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("MULTITOOL_API_URL", "https://multitool.example")
     assert str(gear.make_client().base_url) == "https://multitool.example"
+
+
+@pytest.mark.parametrize("tool", ["ask_gear", "search_manuals"])
+async def test_device_is_sent_to_the_backend(backend, tool):
+    reply = {"confidence_score": 0, "low_confidence": True, "passages": []}
+    seen = backend(handler=lambda r: httpx.Response(200, json=reply if r.url.path == "/retrieve" else {**ANSWER, "source_ids": []}))
+    async with Client(gear.server) as client:
+        result = await client.call_tool(tool, {"question": "q", "device": "SP-404SX"})
+    assert not result.is_error
+    assert json.loads(seen[0].content) == {"question": "q", "device": "SP-404SX"}

@@ -64,7 +64,7 @@ def score_search(row, passages):
 
 
 def ask_api(question, provider, model):
-    body = {"question": question, "provider": provider, "model": model}
+    body = {**question, "provider": provider, "model": model}
     headers = {"X-Model-Key": key} if (key := os.environ.get("MULTITOOL_MODEL_KEY")) else {}
     response = httpx.post(f"{API}/query", json=body, headers=headers, timeout=120)
     response.raise_for_status()
@@ -75,9 +75,10 @@ def ask_api(question, provider, model):
     return {"refused": text.strip().replace("\u2019", "'").lower().startswith(REFUSAL_PREFIX), "answer": text}
 
 
-def ask_claude_code(question):
+def ask_claude_code(question, device):
+    prompt = PROMPT + question + (f"\nSet device to: {device}" if device else "")
     done = subprocess.run(
-        ["claude", "-p", PROMPT + question, "--model", CLAUDE_MODEL, "--mcp-config", ".mcp.json",
+        ["claude", "-p", prompt, "--model", CLAUDE_MODEL, "--mcp-config", ".mcp.json",
          "--strict-mcp-config", "--allowedTools", "mcp__music-multitool__search_manuals", "--output-format", "json"],
         cwd=ROOT, capture_output=True, text=True, timeout=180,
     )
@@ -96,15 +97,17 @@ def score_answer(row, reply):
     return "fact present" if has_facts(row["facts"], reply["answer"]) else "fact missing"
 
 
-def run_row(row, answers):
-    response = httpx.post(f"{API}/retrieve", json={"question": row["question"]}, timeout=60)
+def run_row(row, answers, by_device):
+    device = row["device"][0] if by_device and len(row["device"]) == 1 else None
+    body = {"question": row["question"], **({"device": device} if device else {})}
+    response = httpx.post(f"{API}/retrieve", json=body, timeout=60)
     response.raise_for_status()
     result = {"id": row["id"], "kind": row["kind"], "question": row["question"]}
     result["search"] = score_search(row, response.json()["passages"])
     if answers:
         try:
-            reply = ask_claude_code(row["question"]) if answers == "claude-code" else ask_api(
-                row["question"], *answers.split(":", 1))
+            reply = ask_claude_code(row["question"], device) if answers == "claude-code" else ask_api(
+                body, *answers.split(":", 1))
             result["answer"] = {**reply, "score": score_answer(row, reply)}
         except Exception as error:  # recorded as a failed row, never dropped from the count
             result["answer"] = {"score": "error", "error": f"{type(error).__name__}: {error}"[:300]}
@@ -136,16 +139,18 @@ def summarize(results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--answers", help="claude-code, or provider:model")
+    parser.add_argument("--device", action="store_true", help="send the device with single-device questions")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--workers", type=int, default=5)
     args = parser.parse_args()
 
     rows = [json.loads(line) for line in (ROOT / "eval/questions.jsonl").read_text().splitlines()]
     with ThreadPoolExecutor(args.workers) as pool:
-        results = list(pool.map(lambda row: run_row(row, args.answers), rows))
+        results = list(pool.map(lambda row: run_row(row, args.answers, args.device), rows))
     report = {
         "date": datetime.date.today().isoformat(),
         "answers_by": f"claude-code ({CLAUDE_MODEL})" if args.answers == "claude-code" else args.answers,
+        "device_filter": args.device,
         "summary": summarize(results),
         "results": results,
     }

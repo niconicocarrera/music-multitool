@@ -10,10 +10,12 @@ router = APIRouter(tags=["query"])
 
 class RetrieveRequest(BaseModel):
     question: str
+    device: str | None = None
 
 
 class QueryRequest(BaseModel):
     question: str
+    device: str | None = None
     provider: str | None = None
     model: str | None = None
 
@@ -26,11 +28,11 @@ def ask(
     db: Client = Depends(get_db),
 ):
     try:
-        return rag.query(db, body.question, None, body.provider, body.model, x_model_key)
+        return rag.query(db, body.question, None, body.provider, body.model, x_model_key, body.device)
     except ModelError as error:
         raise HTTPException(error.status, error.message)
 
 
 @router.post("/retrieve")
 def retrieve(body: RetrieveRequest, db: Client = Depends(get_db)):
-    return rag.retrieve(db, body.question, None)
+    return rag.retrieve(db, body.question, None, body.device)
