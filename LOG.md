@@ -9,6 +9,7 @@
 - DJ Transcode in the shell: a failed file no longer leaves a broken copy that the next run skips, AIFF files are copied and not converted again, copies kept inside the source folder are left alone, and two songs with one name are called out. Run in zsh and bash 3.2 on test files.
 - The wizard shows what it is doing: it moves while it searches, leans at the window it used, and that window gets a yellow edge. Cmd or Ctrl + K puts the cursor in its box. With reduced motion on, the same states show without movement.
 - Phone layout fits from 320 px wide, with larger touch targets for links. The keyboard keeps its place when an answer replaces the button that was pressed.
+- When something fails, Ask says what happened and offers Try again: server down, no reply (gives up after 30 seconds for a search, 2 minutes for a model), rejected key, no credit, empty library. A part that breaks no longer blanks the page.
 - Checked against a local copy of both manuals and mistral:7b in Ollama. Not run against the live database or a paid provider.
 - Passages now carry page numbers: the printed number to show, and the PDF page to open. In the SP-404SX file they differ by 2, and start again for each of its seven languages.
 - Chunk text is unchanged, so nothing is embedded or uploaded again. `backend/scripts/add_pages.py` adds pages to a loaded manual after checking the PDF against the stored chunks.

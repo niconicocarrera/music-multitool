@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closest, linkPages, pagesOf, refused, route, tries } from '../src/desk/ask.ts'
+import { closest, linkPages, pagesOf, reason, refused, route, tries } from '../src/desk/ask.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
 import { command, FIRST_JOB, missing } from '../src/desk/transcode.ts'
@@ -131,4 +131,12 @@ test('paths are quoted, so a folder name cannot run as code', () => {
 test('a job with a gap gives a hint and no command', () => {
   assert.equal(missing(FIRST_JOB), '')
   for (const gap of [{ from: [] }, { src: ' ' }, { dest: '' }]) assert.match(command({ ...FIRST_JOB, ...gap }), /^# (Pick|Fill)/)
+})
+
+test('a failed request shows our words, never the browser\u2019s', () => {
+  assert.equal(reason(new Error('Anthropic rejected the key.'), 'quiet'), 'Anthropic rejected the key.')
+  assert.equal(reason(new Error(''), 'quiet'), 'quiet')
+  assert.equal(reason(new TypeError('Failed to fetch'), 'quiet'), 'quiet')
+  assert.equal(reason(new SyntaxError('Unexpected token < in JSON'), 'quiet'), 'quiet', 'a web page came back in place of data')
+  assert.match(reason(new DOMException('signal timed out', 'TimeoutError'), 'quiet'), /^That took too long/)
 })

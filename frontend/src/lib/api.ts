@@ -5,7 +5,7 @@ import { getModel } from './model'
 // In production, VITE_API_URL points to the deployed Railway backend
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
-export async function askQuestion(question: string): Promise<QueryResponse> {
+export async function askQuestion(question: string, signal?: AbortSignal): Promise<QueryResponse> {
   const own = getModel()
   const res = await fetch(`${BASE}/query`, {
     method: 'POST',
@@ -14,6 +14,7 @@ export async function askQuestion(question: string): Promise<QueryResponse> {
       ...(own?.key ? { 'X-Model-Key': own.key } : {}),
     },
     body: JSON.stringify({ question, provider: own?.provider, model: own?.model }),
+    signal,
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { detail?: unknown } | null
@@ -23,18 +24,19 @@ export async function askQuestion(question: string): Promise<QueryResponse> {
 }
 
 /** Search only: the closest manual text. No model runs, so it costs nothing. */
-export async function searchManuals(question: string): Promise<SearchResponse> {
+export async function searchManuals(question: string, signal?: AbortSignal): Promise<SearchResponse> {
   const res = await fetch(`${BASE}/retrieve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
+    signal,
   })
   if (!res.ok) throw new Error('')
   return res.json()
 }
 
-export async function listSources(): Promise<Source[]> {
-  const res = await fetch(`${BASE}/sources`)
+export async function listSources(signal?: AbortSignal): Promise<Source[]> {
+  const res = await fetch(`${BASE}/sources`, { signal })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }

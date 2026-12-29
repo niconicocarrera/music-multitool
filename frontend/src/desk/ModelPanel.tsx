@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { finishOpenRouterSignIn, getModel, isReturningFromOpenRouter, PROVIDERS, setModel, startOpenRouterSignIn, type Provider } from '../lib/model'
+import { reason } from './ask'
 
 /** Lets a visitor use a model they pay for. The key stays in memory and is gone on refresh. */
 export function ModelPanel({ onDone }: { onDone: () => void }) {
@@ -13,7 +14,7 @@ export function ModelPanel({ onDone }: { onDone: () => void }) {
     if (!isReturningFromOpenRouter()) return
     finishOpenRouterSignIn()
       .then((newKey) => { setKey(newKey); setNote('OpenRouter is connected. Check the model name, then use it.') })
-      .catch((e: Error) => setNote(e.message))
+      .catch((e: unknown) => setNote(reason(e, 'OpenRouter did not answer. Try signing in again.')))
   }, [])
 
   return (
@@ -44,7 +45,8 @@ export function ModelPanel({ onDone }: { onDone: () => void }) {
       </label>
       {provider !== 'ollama' && (
         <label className="path">API key
-          <input required type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+          {/* A key is sent as a header, which cannot carry spaces or curly quotes. */}
+          <input required type="password" autoComplete="off" pattern="[!-~]+" title="Letters, digits and symbols only, with no spaces. Copy the key again." value={key} onChange={(e) => setKey(e.target.value.trim())} />
         </label>
       )}
       <p className="where">Your key stays in this tab and is gone when you refresh. The server passes it on with each question and does not store it.</p>

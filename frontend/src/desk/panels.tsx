@@ -1,6 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Source } from '../types'
 import type { Answer, Kind, Page } from './ask'
+import { Catch } from './Catch'
 import { STARTERS } from './content'
 import { ModelPanel } from './ModelPanel'
 import { command, FROM, missing, TO, type Job, type To } from './transcode'
@@ -12,6 +13,21 @@ const Written = lazy(() => import('./Written'))
 function Keys({ text }: { text: string }) {
   return text.split(/\[([^\]]+)\]/).map((part, i) =>
     i % 2 ? <kbd key={i}>{part}</kbd> : <Fragment key={i}>{part}</Fragment>
+  )
+}
+
+/** Says so when a search is slow, so a wait does not look like a freeze. */
+function Waiting({ model }: { model: string }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 8000)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div role="status">
+      <p className="lead">{model ? `Searching the manuals, then asking ${model}.` : 'Searching the manuals.'}</p>
+      {slow && <p className="gap">Still working. This is slower than usual.</p>}
+    </div>
   )
 }
 
@@ -63,7 +79,7 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
       <>
         <p className="question">{view.q}</p>
         {view.at === 'busy'
-          ? <p className="lead">{model ? `Searching the manuals, then asking ${model}.` : 'Searching the manuals.'}</p>
+          ? <Waiting key={view.q} model={model} />
           : <p className="lead" role="alert">{view.why}</p>}
         <div className="row">
           {view.at === 'failed' && <button type="button" className="btn" onClick={() => onAsk(view.q)}>Try again</button>}
@@ -80,9 +96,11 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
       <p className={`status ${answer.kind}`}>{answer.written ? `Written by ${answer.written.by}` : STATUS[answer.kind]}</p>
       {answer.lead && <p className="lead"><Keys text={answer.lead} /></p>}
       {answer.written && (
-        <Suspense fallback={null}>
-          <Written text={answer.written.text} pages={answer.written.pages} cited={cited} onCite={onCite} />
-        </Suspense>
+        <Catch key={answer.written.text} fallback={<div className="sheet">{answer.written.text}</div>}>
+          <Suspense fallback={null}>
+            <Written text={answer.written.text} pages={answer.written.pages} cited={cited} onCite={onCite} />
+          </Suspense>
+        </Catch>
       )}
       {answer.steps.length > 0 && (
         <ol className="steps">

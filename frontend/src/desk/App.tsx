@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { askQuestion, listSources, searchManuals } from '../lib/api'
 import { getModel, isReturningFromOpenRouter } from '../lib/model'
-import { closest, linkPages, pagesOf, refused, route, tries, type Answer, type Kind } from './ask'
+import { closest, linkPages, pagesOf, reason, refused, route, tries, type Answer, type Kind } from './ask'
 import { starter, STARTERS } from './content'
 import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
@@ -26,6 +26,9 @@ const LINES: Record<Kind, string> = {
 }
 
 const SILENT = 'The manuals are not answering right now. The starter questions still work.'
+// Long enough for a server that is waking up, and for a slow model. After that the visitor can try again.
+const searching = () => AbortSignal.timeout(30_000)
+const writing = () => AbortSignal.timeout(120_000)
 const refusal = (q: string, lead: string): Answer => ({ kind: 'refusal', q, lead, steps: [], gap: 'The library lists everything I can answer from.' })
 
 function nothing(q: string, titles: string[]): Answer {
@@ -39,7 +42,7 @@ function nothing(q: string, titles: string[]): Answer {
 async function find(q: string, titles: string[]): Promise<Answer> {
   const model = getModel()
   if (!model) {
-    const steps = closest((await searchManuals(q)).passages, q)
+    const steps = closest((await searchManuals(q, searching())).passages, q)
     if (!steps.length) return nothing(q, titles)
     return {
       kind: 'passages', q, steps,
@@ -47,15 +50,16 @@ async function find(q: string, titles: string[]): Promise<Answer> {
       gap: 'No model has read these for you, so they may miss the point.',
     }
   }
-  const reply = await askQuestion(q)
+  const reply = await askQuestion(q, writing())
   if (refused(reply.answer)) return nothing(q, titles)
-  // A saved answer comes without its passages. Search again, so its page numbers still open.
-  const passages = reply.from_cache ? (await searchManuals(q)).passages : reply.passages
-  const pages = pagesOf(passages, q)
+  // A saved answer comes without its passages. Search again, so its page numbers still open. If that fails, the answer still shows.
+  const passages = reply.from_cache ? await searchManuals(q, searching()).then((r) => r.passages, () => null) : reply.passages
+  const pages = pagesOf(passages ?? [], q)
   const named = linkPages(reply.answer, pages).filter((p) => typeof p !== 'string')
   const opens = named.find((p) => p.page)?.page
   const unknown = [...new Set(named.flatMap((p) => p.unread ?? []))]
-  const gap = unknown.length
+  const gap = !passages ? 'I could not load the pages behind this one, so look them up in the manual.'
+    : unknown.length
     ? `Be careful: it named ${unknown.join(', ')}, which I did not give it.`
     : named.length ? 'Models make mistakes. Check the page before you patch anything.' : 'It named no page, so check this before you rely on it.'
   return { kind: 'written', q, lead: '', steps: [], gap, written: { by: reply.from_cache ? 'an earlier model run' : model.model, text: reply.answer, pages, opens } }
@@ -98,7 +102,7 @@ export default function App() {
 
   const load = useCallback(() => {
     setLibrary(null)
-    listSources().then(setLibrary, () => setLibrary('failed'))
+    listSources(searching()).then((list) => setLibrary(Array.isArray(list) ? list : 'failed'), () => setLibrary('failed'))
   }, [])
   useEffect(load, [load])
 
@@ -114,7 +118,7 @@ export default function App() {
     setView({ at: 'answer', answer })
     const first = answer.steps[0]?.page ?? answer.written?.opens
     if (first) setCited(first)
-    setLine(LINES[answer.kind])
+    setLine(answer.written && !answer.written.opens ? 'Your model wrote this. Check it against the manual.' : LINES[answer.kind])
     setHelping('ask') // a slow answer calls the wizard back from another window
   }
 
@@ -132,16 +136,20 @@ export default function App() {
     show('ask')
     if (known) return answered(known)
     if (way.to === 'refuse') return answered(refusal(q, `I do not have a manual for the ${way.missing}, so I will not guess.`))
+    if (Array.isArray(library) && !library.length) {
+      return answered({ ...refusal(q, 'No manuals are loaded yet, so there is nothing to search.'), gap: 'The starter questions still work.' })
+    }
     setView({ at: 'busy', q })
     setLine('Give me a moment. I am reading.')
     try {
       const answer = await find(q, titles)
       if (mine !== turn.current) return
+      if (library === 'failed') load() // the server is back
       const missing = way.to === 'search' ? way.missing.join(' or the ') : ''
       answered(missing ? { ...answer, gap: `I have no manual for the ${missing}, so this is half the picture at best. ${answer.gap}` } : answer)
     } catch (error) {
       if (mine !== turn.current) return
-      setView({ at: 'failed', q, why: (error instanceof Error && !(error instanceof TypeError) && error.message) || SILENT })
+      setView({ at: 'failed', q, why: reason(error, SILENT) })
       setLine('That did not work.')
     }
   }

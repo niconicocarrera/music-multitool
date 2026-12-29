@@ -153,3 +153,6 @@ pre { max-height: 220px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
   .phone .top h1 { margin: 0 2px 0 4px; font-size: 13px; }
   .phone .top button { padding: 0 6px; font-size: 13px; }
 }
+
+/* The whole page, when it breaks */
+.broken { flex: none; height: auto; min-height: 0; max-width: 24em; margin: 48px auto; padding: 16px; background: var(--paper); border: 2px solid var(--ink); }

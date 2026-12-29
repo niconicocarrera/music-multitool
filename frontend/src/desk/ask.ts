@@ -136,3 +136,10 @@ export function tries(q: string, titles: string[]): string[] {
   if (GEAR.some(([re]) => re.test(q)) || names.some((name) => squash(q).includes(squash(name)))) return []
   return names.map((name) => `${q.replace(/[\s?.!]+$/, '')} on the ${name}?`)
 }
+
+/** What to tell a visitor when a request fails. Only our own messages are shown, never the browser's. */
+export function reason(error: unknown, silent: string): string {
+  if (!(error instanceof Error)) return silent
+  if (error.name === 'TimeoutError') return 'That took too long, so I stopped waiting. Try again in a moment.'
+  return (error.name === 'Error' && error.message) || silent
+}
