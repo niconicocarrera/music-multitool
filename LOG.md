@@ -1,5 +1,12 @@
 # Log
 
+## 2026-12-28
+
+- React 19, needed by ui-sdk. Today's app checked page by page without a backend.
+- Window shell for the next interface at `/desk.html` (branch `multi-desk`): Ask, Manual page, DJ Transcode and Library as windows, tabs on a phone. `@ui-sdk/core` moves and resizes the windows and is pinned to an exact beta.
+- Ask in the shell answers from sample content. It is not connected to the backend. DJ Transcode writes real commands.
+- Next: page numbers on chunks, then connect Ask and the manual page. The wizard drawing is a placeholder for Nico's.
+
 ## 2026-12-23
 
 - Removed the duplicate SP-404SX manual and an empty entry from the live library. Two manuals remain: SP-404SX and BeatStep Pro. Search no longer returns repeated passages.

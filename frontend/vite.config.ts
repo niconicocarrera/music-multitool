@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // Two pages: today's app, and the window shell that will replace it.
+  build: { rollupOptions: { input: ['index.html', 'desk.html'] } },
   server: {
     port: 5173,
     // Dev proxy: only active during local development

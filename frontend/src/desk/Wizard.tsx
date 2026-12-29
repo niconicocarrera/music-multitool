@@ -1,0 +1,37 @@
+import { useState, type CSSProperties, type Ref } from 'react'
+
+/** Placeholder. Swap this for Nico's own drawing. */
+function WizardArt() {
+  return (
+    <svg className="wizard-art" viewBox="0 0 74 96" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path fill="#fff" d="M12 90c-3-18 4-34 25-35 20 0 28 16 26 35-8 3-12-3-17 0s-10 3-15 0-12 3-19 0z" />
+      <path fill="#f7bfd3" d="M8 48C20 40 28 24 40 3c5 16 10 30 25 42-18 8-40 9-57 3z" />
+      <path d="M22 61l1 3M44 60l1 3M28 72c4 3 9 3 13-1M24 78c4 9 20 9 22-1" />
+      <path className="zap" fill="#ffe14d" d="M62 50l-8 13h8l-5 13 15-18h-8l5-8z" />
+    </svg>
+  )
+}
+
+type Props = { slides?: boolean; line: string; onSay: (text: string) => void; style?: CSSProperties; ref?: Ref<HTMLElement> }
+
+/** The one input for everything. It follows simple rules, so visitors need no model key. */
+export function Wizard({ slides, line, onSay, style, ref }: Props) {
+  const [text, setText] = useState('')
+  return (
+    <aside className={slides ? 'wizard slides' : 'wizard'} aria-label="Voltage wizard" style={style} ref={ref}>
+      <WizardArt />
+      <div className="say">
+        <p aria-live="polite">{line}</p>
+        <form onSubmit={(e) => {
+          e.preventDefault()
+          if (!text.trim()) return
+          onSay(text.trim())
+          setText('')
+        }}>
+          <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Ask about your gear or a conversion" placeholder="Type a question or a job" autoComplete="off" />
+          <button>Go</button>
+        </form>
+      </div>
+    </aside>
+  )
+}
