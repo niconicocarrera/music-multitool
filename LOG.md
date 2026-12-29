@@ -2,6 +2,9 @@
 
 ## 2026-12-29
 
+- Ask in the shell (`/desk.html`) is connected. With no model it shows the closest passages, which costs nothing and never uses the server's key. With a visitor's own model it shows the written answer.
+- Page numbers in an answer open the page, with the matching lines highlighted. A page the model was not given is called out. `/query` now returns the passages it used.
+- Checked against a local copy of both manuals and mistral:7b in Ollama. Not run against the live database or a paid provider.
 - Passages now carry page numbers: the printed number to show, and the PDF page to open. In the SP-404SX file they differ by 2, and start again for each of its seven languages.
 - Chunk text is unchanged, so nothing is embedded or uploaded again. `backend/scripts/add_pages.py` adds pages to a loaded manual after checking the PDF against the stored chunks.
 - Checked offline on both real manuals against a second PDF reader. Not run on the live database: the migration and the script wait for Nico (steps in `RUNBOOK.md`).
@@ -12,7 +15,7 @@
 - React 19, needed by ui-sdk. Today's app checked page by page without a backend.
 - Window shell for the next interface at `/desk.html` (branch `multi-desk`): Ask, Manual page, DJ Transcode and Library as windows, tabs on a phone. `@ui-sdk/core` moves and resizes the windows and is pinned to an exact beta.
 - Ask in the shell answers from sample content. It is not connected to the backend. DJ Transcode writes real commands.
-- Next: page numbers on chunks, then connect Ask and the manual page. The wizard drawing is a placeholder for Nico's.
+- The wizard drawing is a placeholder for Nico's.
 
 ## 2026-12-23
 

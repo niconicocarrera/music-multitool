@@ -66,7 +66,7 @@ frontend/src/
   components/ChatInterface/   chat, session load and save, device filters
   components/GearSidebar/     library panel, grouping, tags, confidence bar
   components/AdminPanel/      source promotion, flagging, scoring
-  desk/                       the next interface, at /desk.html: windows on ui-sdk, sample content only
+  desk/                       the next interface, at /desk.html: windows on ui-sdk; Ask uses /retrieve, or /query with your own model
 ```
 
 ## Running it

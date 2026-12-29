@@ -1,4 +1,4 @@
-import type { QueryResponse, Source, Session, Message } from '../types'
+import type { QueryResponse, SearchResponse, Source, Session, Message } from '../types'
 import { getModel } from './model'
 
 // In dev, Vite proxies /api → localhost:8000
@@ -19,6 +19,17 @@ export async function askQuestion(question: string): Promise<QueryResponse> {
     const body = await res.json().catch(() => null) as { detail?: unknown } | null
     throw new Error(typeof body?.detail === 'string' ? body.detail : '')
   }
+  return res.json()
+}
+
+/** Search only: the closest manual text. No model runs, so it costs nothing. */
+export async function searchManuals(question: string): Promise<SearchResponse> {
+  const res = await fetch(`${BASE}/retrieve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+  if (!res.ok) throw new Error('')
   return res.json()
 }
 

@@ -71,7 +71,18 @@ main { height: calc(100% - 44px); }
 .btn:hover:enabled { background: var(--spark); }
 .btn:disabled { border-color: var(--rule); color: var(--mute); cursor: not-allowed; }
 
+.steps li { white-space: pre-line; }
+.written { overflow-wrap: anywhere; }
+.written > :first-child { margin-top: 0; }
+.written ul, .written ol { padding-left: 22px; }
+.written h1, .written h2, .written h3 { margin: 16px 0 6px; font-size: 15px; }
+.written table { display: block; overflow-x: auto; border-collapse: collapse; }
+.written th, .written td { padding: 4px 8px; border: 1px solid var(--rule); text-align: left; }
+.written .ref { display: inline; padding: 0; font-size: inherit; }
+
 /* Manual page and library */
+.sheet { margin: 12px 0; white-space: pre-line; overflow-wrap: anywhere; }
+mark { background: var(--spark); color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 0; scroll-margin: 16px; }
 .where { margin: 0; color: var(--mute); }
 blockquote { margin: 14px 0; padding: 14px; background: var(--spark); font-size: 15px; }
 .library { list-style: none; margin: 0; padding: 0; }
@@ -90,7 +101,7 @@ legend { float: left; width: 56px; padding: 0; font-weight: 700; }
 .opt input:checked + span { background: var(--ink); color: var(--paper); }
 .opt input:focus-visible + span { outline: 3px solid var(--spark); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
 .path { display: block; margin-bottom: 10px; font-weight: 700; }
-.path input { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); font-weight: 400; }
+.path input, .path select { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); font-weight: 400; }
 pre { max-height: 220px; margin: 12px 0; padding: 12px; overflow: auto; background: var(--ink); color: #eaf5ef; font: 12px/1.55 var(--mono); }
 
 /* The wizard */
@@ -119,6 +130,7 @@ pre { max-height: 220px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 .phone .starters button { min-height: 48px; }
 .phone .ref { padding: 10px 0; }
 .phone .btn, .phone .opt span { min-height: 44px; padding: 10px 14px; }
-.phone .path input { font-size: 16px; }
+.phone .path input, .phone .path select { font-size: 16px; }
+.phone mark { scroll-margin: 90px 0 200px; }
 .phone .wizard { position: fixed; z-index: 20; top: auto; right: 0; bottom: 0; width: auto; padding: 10px 12px 14px 8px; background: var(--felt-dark); }
 .phone .wizard-art { width: 50px; height: 66px; }

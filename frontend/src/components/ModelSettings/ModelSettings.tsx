@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
-  finishOpenRouterSignIn, getModel, isReturningFromOpenRouter, setModel, startOpenRouterSignIn,
+  finishOpenRouterSignIn, getModel, isReturningFromOpenRouter, PROVIDERS, setModel, startOpenRouterSignIn,
 } from '../../lib/model'
 import type { Provider } from '../../lib/model'
 import './ModelSettings.css'
-
-const PROVIDERS: Record<Provider, { label: string; example: string }> = {
-  openrouter: { label: 'OpenRouter', example: 'anthropic/claude-haiku-5.5' },
-  huggingface: { label: 'Hugging Face', example: 'org/model-name' },
-  anthropic: { label: 'Anthropic', example: 'claude-haiku-5-5' },
-  ollama: { label: 'Ollama (local)', example: 'mistral:7b' },
-}
 
 export function ModelSettings() {
   const saved = getModel()

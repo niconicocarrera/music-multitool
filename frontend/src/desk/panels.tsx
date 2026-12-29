@@ -1,6 +1,12 @@
-import { Fragment, useRef, useState } from 'react'
-import { cite, PASSAGES, SOURCES, STARTERS, STATUS, type Answer } from './content'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { Source } from '../types'
+import type { Answer, Kind, Page } from './ask'
+import { STARTERS } from './content'
+import { ModelPanel } from './ModelPanel'
 import { command, FROM, TO, type Job, type To } from './transcode'
+
+// Markdown is only needed once a model has written something.
+const Written = lazy(() => import('./Written'))
 
 /** Turns [FUNC] into a key cap. */
 function Keys({ text }: { text: string }) {
@@ -9,39 +15,82 @@ function Keys({ text }: { text: string }) {
   )
 }
 
+export type AskView =
+  | { at: 'home' }
+  | { at: 'busy'; q: string }
+  | { at: 'failed'; q: string; why: string }
+  | { at: 'model'; q: string }
+  | { at: 'answer'; answer: Answer }
+
+const STATUS: Record<Kind, string> = {
+  answer: 'Covered by the manuals',
+  partial: 'Partly covered',
+  refusal: 'Not covered',
+  passages: 'Closest passages, not an answer',
+  written: 'Written by your model',
+}
+
 type AskProps = {
-  answer: Answer | null
-  cited: string
+  view: AskView
+  cited: Page
+  /** The visitor's own model, if they connected one. */
+  model: string
   onAsk: (q: string) => void
-  onCite: (id: string) => void
+  onCite: (page: Page) => void
   onHome: () => void
   onLibrary: () => void
   onModel: () => void
+  onModelDone: () => void
 }
 
-export function AskPanel({ answer, cited, onAsk, onCite, onHome, onLibrary, onModel }: AskProps) {
-  if (!answer) {
+export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary, onModel, onModelDone }: AskProps) {
+  if (view.at === 'model') return <ModelPanel onDone={onModelDone} />
+  const connect = <button type="button" className="btn" onClick={onModel}>{model ? 'Change model' : 'Connect your own model'}</button>
+  if (view.at === 'home') {
     return (
       <>
         <p className="lead">Ask how two pieces of gear work together. Every step names its manual and page.</p>
         <ul className="starters">
           {STARTERS.map(({ q }) => <li key={q}><button type="button" onClick={() => onAsk(q)}>{q}</button></li>)}
         </ul>
+        <p className="gap">{model ? `Other questions are answered by ${model}.` : 'Other questions show the closest passages. Connect a model to get them written up.'}</p>
+        <div className="row">{connect}</div>
       </>
     )
   }
+  if (view.at === 'busy' || view.at === 'failed') {
+    return (
+      <>
+        <p className="question">{view.q}</p>
+        {view.at === 'busy'
+          ? <p className="lead">{model ? `Searching the manuals, then asking ${model}.` : 'Searching the manuals.'}</p>
+          : <p className="lead" role="alert">{view.why}</p>}
+        <div className="row">
+          {view.at === 'failed' && <button type="button" className="btn" onClick={() => onAsk(view.q)}>Try again</button>}
+          {view.at === 'failed' && model && connect}
+          <button type="button" className="btn" onClick={onHome}>All questions</button>
+        </div>
+      </>
+    )
+  }
+  const { answer } = view
   return (
     <>
       <p className="question">{answer.q}</p>
-      <p className={`status ${answer.kind}`}>{STATUS[answer.kind]}</p>
-      <p className="lead"><Keys text={answer.lead} /></p>
+      <p className={`status ${answer.kind}`}>{answer.written ? `Written by ${answer.written.by}` : STATUS[answer.kind]}</p>
+      {answer.lead && <p className="lead"><Keys text={answer.lead} /></p>}
+      {answer.written && (
+        <Suspense fallback={null}>
+          <Written text={answer.written.text} pages={answer.written.pages} cited={cited} onCite={onCite} />
+        </Suspense>
+      )}
       {answer.steps.length > 0 && (
         <ol className="steps">
-          {answer.steps.map((step, i) => (
+          {answer.steps.map(({ text, page }, i) => (
             <li key={i}>
-              <Keys text={step.text} />
-              <button type="button" className="ref" aria-current={step.cite === cited || undefined} onClick={() => onCite(step.cite)}>
-                {cite(step.cite)}
+              <Keys text={text} />
+              <button type="button" className="ref" aria-current={page.id === cited.id || undefined} onClick={() => onCite(page)}>
+                {[page.title, page.label].filter(Boolean).join(', ')}
               </button>
             </li>
           ))}
@@ -50,21 +99,32 @@ export function AskPanel({ answer, cited, onAsk, onCite, onHome, onLibrary, onMo
       <p className="gap"><Keys text={answer.gap} /></p>
       <div className="row">
         <button type="button" className="btn" onClick={onHome}>All questions</button>
-        {answer.kind === 'passages' && <button type="button" className="btn" onClick={onModel}>Connect your own model</button>}
+        {(answer.kind === 'passages' || answer.written) && connect}
         {answer.kind === 'refusal' && <button type="button" className="btn" onClick={onLibrary}>See the library</button>}
       </div>
     </>
   )
 }
 
-export function PagePanel({ cited, onBack }: { cited: string; onBack?: () => void }) {
-  const passage = PASSAGES[cited]
-  const source = SOURCES[passage.src]
+export function PagePanel({ page, onBack }: { page: Page; onBack?: () => void }) {
+  const mark = useRef<HTMLElement>(null)
+  useEffect(() => { mark.current?.scrollIntoView({ block: 'nearest' }) }, [page])
+  const at = page.text.indexOf(page.mark)
   return (
     <>
-      <p className="where">{source.full}<br />Page {passage.page}, {passage.head}</p>
-      <blockquote><Keys text={passage.text} /></blockquote>
-      <a href={source.url} target="_blank" rel="noopener noreferrer">Get the full manual from {source.maker}</a>
+      <p className="where">{page.heading ?? page.title}{page.label && <><br />{page.label.replace(/^p\. /, 'Page ')}</>}</p>
+      {page.text === page.mark
+        ? <blockquote><Keys text={page.text} /></blockquote>
+        : (
+          <div className="sheet">
+            <Keys text={page.text.slice(0, at)} />
+            <mark ref={mark}><Keys text={page.mark} /></mark>
+            <Keys text={page.text.slice(at + page.mark.length)} />
+          </div>
+        )}
+      {page.link
+        ? <a href={page.link.url} target="_blank" rel="noopener noreferrer">Get the full manual from {page.link.maker}</a>
+        : <p className="gap">Text read from the PDF, so tables and diagrams can look scrambled.</p>}
       {onBack && <div className="row"><button type="button" className="btn" onClick={onBack}>Back to the answer</button></div>}
     </>
   )
@@ -131,14 +191,25 @@ export function TranscodePanel({ job, onJob }: { job: Job; onJob: (job: Job) => 
   )
 }
 
-export function LibraryPanel() {
+/** Null while loading. 'failed' when the backend did not reply. */
+export type Library = Source[] | 'failed' | null
+
+export function LibraryPanel({ library, onRetry }: { library: Library; onRetry: () => void }) {
+  if (library === null) return <p>Loading the library.</p>
+  if (library === 'failed') {
+    return (
+      <>
+        <p role="alert">The library did not load. The starter questions still work.</p>
+        <button type="button" className="btn" onClick={onRetry}>Try again</button>
+      </>
+    )
+  }
   return (
     <>
       <ul className="library">
-        <li><b>BeatStep Pro</b>Arturia, manual 1.0</li>
-        <li><b>SP-404SX</b>Roland, owner’s manual</li>
+        {library.map((s) => <li key={s.id}><b>{s.title}</b>{s.source_type === 'pdf' ? 'Manual' : 'Web page or notes'}</li>)}
       </ul>
-      <p>Two manuals so far. Anything else gets a plain no.</p>
+      <p>{library.length ? 'Answers come only from these.' : 'Nothing is loaded yet.'}</p>
     </>
   )
 }

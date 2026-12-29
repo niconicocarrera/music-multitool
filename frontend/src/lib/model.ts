@@ -9,6 +9,13 @@ export interface ModelSettings {
   key: string
 }
 
+export const PROVIDERS: Record<Provider, { label: string; example: string }> = {
+  openrouter: { label: 'OpenRouter', example: 'anthropic/claude-haiku-5.5' },
+  huggingface: { label: 'Hugging Face', example: 'org/model-name' },
+  anthropic: { label: 'Anthropic', example: 'claude-haiku-5-5' },
+  ollama: { label: 'Ollama (local)', example: 'mistral:7b' },
+}
+
 let current: ModelSettings | null = null
 
 export const getModel = () => current

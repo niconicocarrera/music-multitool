@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PASSAGES, resolve, STARTERS } from '../src/desk/content.ts'
+import { closest, linkPages, pagesOf, refused, route } from '../src/desk/ask.ts'
+import { starter, STARTERS } from '../src/desk/content.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
 import { command, FIRST_JOB } from '../src/desk/transcode.ts'
 
@@ -33,18 +34,80 @@ test('the wizard stays on the desk', () => {
   assert.deepEqual(spot, { x: 732, y: 588 })
 })
 
-test('every step points at a real passage', () => {
-  for (const a of STARTERS) for (const s of a.steps) assert.ok(PASSAGES[s.cite], s.cite)
+test('starter questions match however they are typed, and quote their page', () => {
+  assert.equal(starter('how do i make the sp404sx follow the beatstep pro'), STARTERS[0])
+  for (const a of STARTERS) for (const s of a.steps) assert.ok(s.page.text && s.page.label.startsWith('p. '))
 })
 
+const TITLES = ['SP-404SX Manual', 'BeatStepPro Manual']
+
 test('questions go to the right place', () => {
-  const kind = (q: string) => resolve(q).kind
-  assert.equal(kind('how do i make the sp-404sx follow the beatstep pro'), 'answer')
-  assert.equal(kind('Is the BeatStep Pro gate safe for my Moog Mavis?'), 'partial')
-  assert.equal(kind('make mp3s'), 'convert')
-  assert.equal(kind('change midi channel'), 'passages')
-  assert.equal(kind('Volca sync'), 'refusal')
-  assert.equal(kind('what is love'), 'refusal')
+  const to = (q: string, titles = TITLES) => route(q, titles).to
+  assert.equal(to('make mp3s'), 'convert')
+  assert.equal(to('how do I convert flac to aiff'), 'convert')
+  assert.equal(to('How do I import WAV files into the SP-404SX?'), 'search')
+  assert.equal(to('change midi channel'), 'search')
+  assert.equal(to('Volca sync'), 'refuse')
+  assert.equal(to('How do I resample on the SP-404MKII?'), 'refuse')
+  assert.equal(to('Volca sync', [...TITLES, 'Korg Volca Beats']), 'search')
+  assert.equal(to('Can the BeatStep Pro play my Volca?'), 'search', 'half covered is still worth a search')
+  assert.equal(to('Volca sync', []), 'search', 'library not loaded: let the backend decide')
+})
+
+const sp = {
+  source_id: 's', title: 'SP-404SX Manual', similarity: 0.8,
+  content: 'Turn the volume down.\nThen switch off.\nHold down the [FUNC]  button and\npress the pad [9] (MIDI CH).\nTurn CTRL 3.',
+  pages: [{ start: 0, pdf_page: 48, printed: 46 }, { start: 39, pdf_page: 49, printed: 47 }],
+}
+const bsp = {
+  source_id: 'b', title: 'BeatStepPro Manual', similarity: 0.79, content: 'Press CHAN.\nPick a MIDI channel.',
+  pages: [{ start: 0, pdf_page: 47, printed: 47 }],
+}
+
+test('the closest passage names the page the matching lines are on', () => {
+  const [first, second] = closest([sp, bsp], 'how do I set the MIDI channel on the pads')
+  assert.equal(first.page.label, 'p. 47')
+  assert.equal(first.page.title, 'SP-404SX Manual')
+  assert.ok(first.text.includes('press the pad [9] (MIDI CH).'))
+  assert.ok(first.page.text.includes(first.page.mark))
+  assert.equal(second.page.title, 'BeatStepPro Manual')
+})
+
+test('a manual loaded without page numbers still shows its text', () => {
+  const [step] = closest([{ ...sp, pages: [] }], 'midi pads')
+  assert.equal(step.page.label, '')
+  assert.ok(step.page.text.startsWith('Turn the volume down.'))
+})
+
+test('overlapping chunks give one page, with no lines repeated whole', () => {
+  const pages = pagesOf([sp, { ...sp, content: 'press the pad [9] (MIDI CH).\nTurn CTRL 3.', pages: [{ start: 0, pdf_page: 49, printed: 47 }] }], 'midi')
+  assert.deepEqual(pages.map((p) => p.label), ['p. 46', 'p. 47'])
+  assert.equal(pages[1].text.match(/MIDI CH/g)?.length, 1)
+})
+
+test('page numbers in a written answer open the page they mean', () => {
+  const pages = pagesOf([sp, bsp], 'midi channel')
+  const links = (text: string) => linkPages(text, pages).filter((p) => typeof p !== 'string').map((p) => [p.text, p.page?.title])
+  assert.deepEqual(links('Hold FUNC (SP-404SX Manual, p. 47).'), [['p. 47', 'SP-404SX Manual']])
+  assert.deepEqual(links('Hold FUNC (SP-404SX Manual, p. 47). Press CHAN (BeatStepPro Manual, page 47).'), [['p. 47', 'SP-404SX Manual'], ['page 47', 'BeatStepPro Manual']])
+  assert.deepEqual(links('See pp. 46, 47 of the SP-404SX Manual.'), [['pp. 46', 'SP-404SX Manual'], [', 47', 'SP-404SX Manual']], 'the manual can be named after the number')
+  assert.deepEqual(links('See page 47.'), [['page 47', undefined]], 'both have a page 47')
+  assert.deepEqual(links('Made up (SP-404SX Manual, p. 99).'), [['p. 99', undefined]])
+  const unread = (text: string) => linkPages(text, pages).flatMap((p) => (typeof p !== 'string' && p.unread) || [])
+  const after = linkPages('1. Hold FUNC and press pad 9.\n\nSource: SP-404SX Manual, p. 47', pages).find((p) => typeof p !== 'string')
+  assert.ok(after?.page?.mark.includes('press the pad [9]'))
+  const intro = linkPages('Do this (SP-404SX Manual, p. 47):\n1. Hold FUNC and press pad 9.', pages).find((p) => typeof p !== 'string')
+  assert.ok(intro?.page?.mark.includes('press the pad [9]'))
+  assert.deepEqual(unread('See pp. 46, 47. Or page 99.'), ['p. 99'], 'only the page it was never given')
+  assert.deepEqual(links('Turn it up 47 times at 120 bpm.'), [])
+  const text = 'One (SP-404SX Manual, p. 47). Two.'
+  assert.equal(linkPages(text, pages).map((p) => (typeof p === 'string' ? p : p.text)).join(''), text)
+})
+
+test('both spellings of the refusal are recognised', () => {
+  assert.ok(refused("I don't have documentation for this yet."))
+  assert.ok(refused('I don’t have documentation for this.'))
+  assert.ok(!refused('Hold FUNC. I don’t have documentation for this on the other unit.'))
 })
 
 test('paths are quoted, so a folder name cannot run as code', () => {

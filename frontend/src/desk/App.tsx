@@ -1,9 +1,12 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { resolve, type Answer, type Kind } from './content'
+import { askQuestion, listSources, searchManuals } from '../lib/api'
+import { getModel, isReturningFromOpenRouter } from '../lib/model'
+import { closest, linkPages, pagesOf, refused, route, type Answer, type Kind } from './ask'
+import { starter, STARTERS } from './content'
 import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
-import { AskPanel, LibraryPanel, PagePanel, TranscodePanel } from './panels'
+import { AskPanel, LibraryPanel, PagePanel, TranscodePanel, type AskView, type Library } from './panels'
 import { FIRST_JOB } from './transcode'
 import { Wizard } from './Wizard'
 import './desk.css'
@@ -19,6 +22,36 @@ const LINES: Record<Kind, string> = {
   partial: 'Careful with this one. I only have half the answer.',
   refusal: 'That one is outside my manuals.',
   passages: 'Here is what the manuals say, word for word.',
+  written: 'Your model wrote this. Tap a page number to check it.',
+}
+
+const SILENT = 'The manuals are not answering right now. The starter questions still work.'
+const refusal = (q: string, lead: string): Answer => ({ kind: 'refusal', q, lead, steps: [], gap: 'The library lists everything I can answer from.' })
+
+/** The visitor's own model writes the answer. Without one this is search only, which costs nobody anything. */
+async function find(q: string): Promise<Answer> {
+  const model = getModel()
+  if (!model) {
+    const steps = closest((await searchManuals(q)).passages, q)
+    if (!steps.length) return refusal(q, 'Nothing in the manuals comes close to that, so I will not guess.')
+    return {
+      kind: 'passages', q, steps,
+      lead: steps.length === 1 ? 'This is the closest passage in the manuals.' : `These are the ${steps.length} closest passages in the manuals.`,
+      gap: 'No model has read these for you, so they may miss the point.',
+    }
+  }
+  const reply = await askQuestion(q)
+  if (refused(reply.answer)) return refusal(q, 'The manuals do not cover that, so I will not guess.')
+  // A saved answer comes without its passages. Search again, so its page numbers still open.
+  const passages = reply.from_cache ? (await searchManuals(q)).passages : reply.passages
+  const pages = pagesOf(passages, q)
+  const named = linkPages(reply.answer, pages).filter((p) => typeof p !== 'string')
+  const opens = named.find((p) => p.page)?.page
+  const unknown = [...new Set(named.flatMap((p) => p.unread ?? []))]
+  const gap = unknown.length
+    ? `Be careful: it named ${unknown.join(', ')}, which I did not give it.`
+    : named.length ? 'Models make mistakes. Check the page before you patch anything.' : 'It named no page, so check this before you rely on it.'
+  return { kind: 'written', q, lead: '', steps: [], gap, written: { by: reply.from_cache ? 'an earlier model run' : model.model, text: reply.answer, pages, opens } }
 }
 
 const narrow = matchMedia('(max-width: 899px)')
@@ -29,8 +62,10 @@ const watchNarrow = (fn: () => void) => {
 
 export default function App() {
   const phone = useSyncExternalStore(watchNarrow, () => narrow.matches)
-  const [answer, setAnswer] = useState<Answer | null>(null)
-  const [cited, setCited] = useState('master')
+  const [view, setView] = useState<AskView>(() => (isReturningFromOpenRouter() ? { at: 'model', q: '' } : { at: 'home' }))
+  const [cited, setCited] = useState(STARTERS[0].steps[0].page)
+  const [library, setLibrary] = useState<Library>(null)
+  const turn = useRef(0) // a slow reply is dropped if something newer was asked
   const [job, setJob] = useState(FIRST_JOB)
   const [line, setLine] = useState(HELLO)
   const [open, setOpen] = useState<WindowId[]>(WINDOWS)
@@ -46,35 +81,70 @@ export default function App() {
     if (phone) scrollTo(0, 0)
   }
 
-  function ask(q: string) {
-    const result = resolve(q)
-    if (result.kind === 'convert') {
+  const load = useCallback(() => {
+    setLibrary(null)
+    listSources().then(setLibrary, () => setLibrary('failed'))
+  }, [])
+  useEffect(load, [load])
+
+  function answered(answer: Answer) {
+    setView({ at: 'answer', answer })
+    const first = answer.steps[0]?.page ?? answer.written?.opens
+    if (first) setCited(first)
+    setLine(LINES[answer.kind])
+  }
+
+  async function ask(q: string) {
+    const titles = Array.isArray(library) ? library.map((s) => s.title) : []
+    const known = starter(q)
+    const way = route(q, titles)
+    if (!known && way.to === 'convert') {
       setLine('That is a job for DJ Transcode. Check the folders, then copy the command.')
       setHelping('convert')
       return show('convert')
     }
-    setAnswer(result)
-    if (result.steps[0]) setCited(result.steps[0].cite)
-    setLine(LINES[result.kind])
+    const mine = ++turn.current
     setHelping('ask')
     show('ask')
+    if (known) return answered(known)
+    if (way.to === 'refuse') return answered(refusal(q, `I do not have a manual for the ${way.missing}, so I will not guess.`))
+    setView({ at: 'busy', q })
+    setLine('Give me a moment. I am reading.')
+    try {
+      const answer = await find(q)
+      if (mine === turn.current) answered(answer)
+    } catch (error) {
+      if (mine !== turn.current) return
+      setView({ at: 'failed', q, why: (error instanceof Error && !(error instanceof TypeError) && error.message) || SILENT })
+      setLine('That did not work.')
+    }
   }
+
+  function home() {
+    turn.current++
+    setView({ at: 'home' })
+    setLine(HELLO)
+  }
+
+  const question = view.at === 'answer' ? view.answer.q : view.at === 'home' ? '' : view.q
 
   const panels: Record<WindowId, React.ReactNode> = {
     ask: (
       <AskPanel
-        answer={answer}
+        view={view}
         cited={cited}
+        model={getModel()?.model ?? ''}
         onAsk={ask}
-        onCite={(id) => { setCited(id); show('page') }}
-        onHome={() => { setAnswer(null); setLine(HELLO) }}
+        onCite={(page) => { setCited(page); show('page') }}
+        onHome={home}
         onLibrary={() => show('library')}
-        onModel={() => setLine('Using your own model is not connected here yet.')}
+        onModel={() => { turn.current++; setView({ at: 'model', q: question }) }}
+        onModelDone={() => (question ? ask(question) : home())}
       />
     ),
-    page: <PagePanel cited={cited} onBack={phone ? () => show('ask') : undefined} />,
+    page: <PagePanel page={cited} onBack={phone ? () => show('ask') : undefined} />,
     convert: <TranscodePanel job={job} onJob={setJob} />,
-    library: <LibraryPanel />,
+    library: <LibraryPanel library={library} onRetry={load} />,
   }
 
   if (phone) {
