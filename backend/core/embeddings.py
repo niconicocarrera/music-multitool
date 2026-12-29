@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 from fastembed import TextEmbedding
 
 # Downloads ~120MB on first run, cached locally after that
@@ -16,6 +18,8 @@ def embed(text: str) -> list[float]:
     return result[0].tolist()
 
 
-def embed_batch(texts: list[str]) -> list[list[float]]:
+def embed_batches(texts: list[str], size: int = 16) -> Iterator[list[list[float]]]:
+    """A few at a time, so a long manual can show progress and be stopped."""
     model = get_model()
-    return [v.tolist() for v in model.embed(texts)]
+    for i in range(0, len(texts), size):
+        yield [v.tolist() for v in model.embed(texts[i : i + size])]

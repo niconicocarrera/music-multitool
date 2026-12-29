@@ -26,7 +26,8 @@ def chunk_text(text: str) -> list[dict]:
 
 
 def extract_pdf_pages(file_bytes: bytes) -> list[str]:
-    return [page.extract_text() or "" for page in PdfReader(io.BytesIO(file_bytes)).pages]
+    # Postgres cannot store a NUL, and some PDFs have them.
+    return [(page.extract_text() or "").replace("\x00", "") for page in PdfReader(io.BytesIO(file_bytes)).pages]
 
 
 def printed_numbers(pages: list[str]) -> list[int | None]:

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from supabase import Client
+from core import library
 from db.client import get_db
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -36,8 +37,8 @@ async def flag_source(source_id: str, body: ScoreRequest, db: Client = Depends(g
 
 
 @router.delete("/sources/{source_id}")
-async def delete_source(source_id: str, db: Client = Depends(get_db)):
-    db.table("sources").delete().eq("id", source_id).execute()
+def delete_source(source_id: str, db: Client = Depends(get_db)):
+    library.remove(db, source_id)
     return {"status": "deleted"}
 
 

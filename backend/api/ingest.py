@@ -1,56 +1,67 @@
+import json
+import logging
+from collections.abc import Iterator
+
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
+from fastapi.responses import StreamingResponse
 from supabase import Client
-from core.chunker import chunk_pdf, chunk_text
-from core.embeddings import embed_batch
+from core import library
+from core.chunker import chunk_text
+from core.embeddings import embed_batches
+from core.library import Refused
 from db.client import get_db
 
+log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 
-def _store_chunks(db: Client, source_id: str, chunks: list[dict], embeddings: list[list[float]]):
-    rows = [
-        {
-            "source_id": source_id,
-            "content": chunk["content"],
-            "embedding": emb,
-            "chunk_index": chunk["chunk_index"],
-            "token_count": chunk["token_count"],
-            "pages": chunk.get("pages"),
-        }
-        for chunk, emb in zip(chunks, embeddings)
-    ]
-    db.table("chunks").insert(rows).execute()
+def _tags(gear_tags: str) -> list[str]:
+    return [t.strip() for t in gear_tags.split(",") if t.strip()]
 
 
-@router.post("/pdf")
-async def ingest_pdf(
+def pdf_steps(
     file: UploadFile = File(...),
     title: str = Form(...),
     gear_tags: str = Form(default=""),
     db: Client = Depends(get_db),
-):
-    if not file.filename or not file.filename.endswith(".pdf"):
-        raise HTTPException(400, "File must be a PDF")
+) -> Iterator[dict]:
+    title = title.strip()
+    if not title:
+        raise HTTPException(400, "Give the manual a name.")
+    if (file.size or 0) > library.MAX_MB * 1_000_000:
+        raise HTTPException(413, f"That file is over {library.MAX_MB} MB.")
+    return library.add_pdf(db, file.file.read(), file.filename or "", title, _tags(gear_tags))
 
-    file_bytes = await file.read()
-    chunks = chunk_pdf(file_bytes)
-    if not chunks:
-        raise HTTPException(422, "Could not extract text from PDF")
 
-    tags = [t.strip() for t in gear_tags.split(",") if t.strip()]
-    source_result = db.table("sources").insert(
-        {"title": title, "source_type": "pdf", "tier": "high", "filename": file.filename, "gear_tags": tags}
-    ).execute()
-    source_id = source_result.data[0]["id"]
+# Plain functions, so FastAPI runs them in a thread and a long manual does not block other requests.
+@router.post("/pdf")
+def ingest_pdf(steps: Iterator[dict] = Depends(pdf_steps)):
+    try:
+        *_, ready = steps
+    except Refused as error:
+        raise HTTPException(error.status, error.message)
+    return {k: ready[k] for k in ("source_id", "chunk_count", "tier")}
 
-    embeddings = embed_batch([c["content"] for c in chunks])
-    _store_chunks(db, source_id, chunks, embeddings)
 
-    return {"source_id": source_id, "chunk_count": len(chunks), "tier": "high"}
+@router.post("/pdf/steps")
+def ingest_pdf_steps(steps: Iterator[dict] = Depends(pdf_steps)):
+    """The same, with one line of JSON per step. The last line is "ready" or "refused"."""
+
+    def lines():
+        try:
+            for step in steps:
+                yield json.dumps(step) + "\n"
+        except Refused as error:
+            yield json.dumps({"step": "refused", "message": error.message, "source_id": error.source_id}) + "\n"
+        except Exception:
+            log.exception("Adding a manual failed")
+            yield json.dumps({"step": "refused", "message": "The manual server had a problem, so nothing was saved."}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @router.post("/url")
-async def ingest_url(
+def ingest_url(
     url: str = Form(...),
     title: str = Form(...),
     gear_tags: str = Form(default=""),
@@ -58,9 +69,9 @@ async def ingest_url(
 ):
     import httpx
 
-    async with httpx.AsyncClient() as client:
+    with httpx.Client() as client:
         try:
-            response = await client.get(url, timeout=15, follow_redirects=True)
+            response = client.get(url, timeout=15, follow_redirects=True)
             response.raise_for_status()
         except Exception as e:
             raise HTTPException(422, f"Could not fetch URL: {e}")
@@ -90,13 +101,13 @@ async def ingest_url(
     raw_text = " ".join(parser.text_parts)
 
     chunks = chunk_text(raw_text)
-    tags = [t.strip() for t in gear_tags.split(",") if t.strip()]
-    source_result = db.table("sources").insert(
-        {"title": title, "source_type": "url", "tier": "high", "url": url, "gear_tags": tags}
-    ).execute()
-    source_id = source_result.data[0]["id"]
-
-    embeddings = embed_batch([c["content"] for c in chunks])
-    _store_chunks(db, source_id, chunks, embeddings)
+    if not chunks:
+        raise HTTPException(422, "That page has no text.")
+    embeddings = [e for batch in embed_batches([c["content"] for c in chunks]) for e in batch]
+    source = {"title": title, "source_type": "url", "url": url, "gear_tags": _tags(gear_tags)}
+    try:
+        source_id = library.save(db, source, chunks, embeddings)
+    except Refused as error:
+        raise HTTPException(error.status, error.message)
 
     return {"source_id": source_id, "chunk_count": len(chunks), "tier": "high"}

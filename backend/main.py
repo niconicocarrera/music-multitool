@@ -40,7 +40,8 @@ app.include_router(query_router)
 app.include_router(sources_router)
 
 # Uploads, admin and chat history have no login yet, so a public server does not serve them at all.
-if os.environ.get("PUBLIC_MODE", "").lower() != "true":
+CAN_EDIT = os.environ.get("PUBLIC_MODE", "").lower() != "true"
+if CAN_EDIT:
     app.include_router(ingest_router)
     app.include_router(admin_router)
     app.include_router(sessions_router)
@@ -48,4 +49,4 @@ if os.environ.get("PUBLIC_MODE", "").lower() != "true":
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "can_edit": CAN_EDIT}  # the page hides Add and Remove where they would fail
