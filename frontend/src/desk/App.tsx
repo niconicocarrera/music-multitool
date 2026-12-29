@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { askQuestion, listSources, searchManuals } from '../lib/api'
+import { askQuestion, readManual, searchManuals } from '../lib/api'
 import { getModel, isReturningFromOpenRouter } from '../lib/model'
-import { closest, linkPages, pagesOf, reason, refused, route, tries, type Answer, type Kind } from './ask'
+import { closest, linkPages, pagesOf, reason, refused, route, tries, uses, wholePage, type Answer, type Kind, type Page } from './ask'
 import { starter, STARTERS } from './content'
 import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
-import { AskPanel, LibraryPanel, PagePanel, TranscodePanel, type AskView, type Library } from './panels'
+import { LibraryPanel, useLibrary } from './Library'
+import { AskPanel, PagePanel, TranscodePanel, type AskView } from './panels'
 import { FIRST_JOB } from './transcode'
 import { Wizard, type Mood } from './Wizard'
 import './desk.css'
@@ -75,7 +76,8 @@ export default function App() {
   const phone = useSyncExternalStore(watchNarrow, () => narrow.matches)
   const [view, setView] = useState<AskView>(() => (isReturningFromOpenRouter() ? { at: 'model', q: '' } : { at: 'home' }))
   const [cited, setCited] = useState(STARTERS[0].steps[0].page)
-  const [library, setLibrary] = useState<Library>(null)
+  const [turnNote, setTurnNote] = useState('')
+  const leaf = useRef(0) // the same, for pages
   const turn = useRef(0) // a slow reply is dropped if something newer was asked
   const [job, setJob] = useState(FIRST_JOB)
   const [line, setLine] = useState(HELLO)
@@ -100,11 +102,39 @@ export default function App() {
     switched.current = true
   }
 
-  const load = useCallback(() => {
-    setLibrary(null)
-    listSources(searching()).then((list) => setLibrary(Array.isArray(list) ? list : 'failed'), () => setLibrary('failed'))
-  }, [])
-  useEffect(load, [load])
+  const shelf = useLibrary((title) => {
+    setLine(`I have read ${title}. Ask me about it.`)
+    setHelping('ask')
+  })
+  const library = shelf.sources
+
+  function cite(page: Page) {
+    leaf.current++
+    setTurnNote('')
+    setCited(page)
+  }
+
+  /** Opens a page of a loaded manual. The page on screen stays if the new one does not open. */
+  async function read(source: string, to?: { pdf?: number; printed?: number }) {
+    const mine = ++leaf.current
+    setTurnNote('')
+    show('page')
+    try {
+      const page = wholePage(await readManual(source, to, searching()))
+      if (mine === leaf.current) cite(page)
+    } catch (error) {
+      if (mine === leaf.current) setTurnNote(reason(error, 'That page did not open. The manual server is not answering.'))
+    }
+  }
+
+  /** Nothing on screen may go on quoting a manual that is gone. */
+  function removed({ id, title }: { id: string; title: string }) {
+    if (cited.at?.source === id) cite(STARTERS[0].steps[0].page)
+    if (view.at !== 'answer' || !uses(view.answer, id)) return
+    turn.current++
+    setView({ at: 'failed', q: view.answer.q, why: `That answer used ${title}, which you removed. Ask again to use what is left.` })
+    setLine('That answer is out of date now.')
+  }
 
   // A button in Ask often replaces itself with an answer. Without this the keyboard would start over at the top of the page.
   const asked = useRef<HTMLDivElement>(null)
@@ -117,7 +147,7 @@ export default function App() {
   function answered(answer: Answer) {
     setView({ at: 'answer', answer })
     const first = answer.steps[0]?.page ?? answer.written?.opens
-    if (first) setCited(first)
+    if (first) cite(first)
     setLine(answer.written && !answer.written.opens ? 'Your model wrote this. Check it against the manual.' : LINES[answer.kind])
     setHelping('ask') // a slow answer calls the wizard back from another window
   }
@@ -144,7 +174,7 @@ export default function App() {
     try {
       const answer = await find(q, titles)
       if (mine !== turn.current) return
-      if (library === 'failed') load() // the server is back
+      if (library !== null && !Array.isArray(library)) void shelf.load() // the server is back
       const missing = way.to === 'search' ? way.missing.join(' or the ') : ''
       answered(missing ? { ...answer, gap: `I have no manual for the ${missing}, so this is half the picture at best. ${answer.gap}` } : answer)
     } catch (error) {
@@ -171,7 +201,7 @@ export default function App() {
           cited={cited}
           model={getModel()?.model ?? ''}
           onAsk={ask}
-          onCite={(page) => { setCited(page); show('page') }}
+          onCite={(page) => { cite(page); show('page') }}
           onHome={home}
           onLibrary={() => show('library')}
           onModel={() => { turn.current++; setView({ at: 'model', q: question }) }}
@@ -179,9 +209,9 @@ export default function App() {
         />
       </div>
     ),
-    page: <PagePanel page={cited} onBack={phone ? () => show('ask') : undefined} />,
+    page: <PagePanel page={cited} note={turnNote} onTurn={read} onBack={phone ? () => show('ask') : undefined} />,
     convert: <TranscodePanel job={job} onJob={setJob} />,
-    library: <LibraryPanel library={library} onRetry={load} />,
+    library: <LibraryPanel shelf={shelf} onOpen={(id) => void read(id)} onRemoved={removed} />,
   }
 
   if (phone) {

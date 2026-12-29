@@ -29,8 +29,16 @@ The last one should return passages. It uses no model and costs nothing.
 | An old answer after a manual changed | The answer cache has no expiry. A question at 0.92 similarity or above returns the stored answer | `delete from answer_cache;` in the SQL editor. It only holds copies of answers |
 | Every search gives 500 and the log says `chunks.pages does not exist` | The page number migration has not run | Run `backend/db/migrations/002_chunk_pages.sql` |
 | "I don't have documentation" for something the manual covers | No passage scored above 0.75, or duplicate manuals filled the six places | Look at `/retrieve` for that question. Remove duplicates, then rerun the eval before changing the floor |
+| Adding a manual says to run `002_chunk_pages.sql`, or opening one does | The page number migration has not run | Same file. Nothing was saved by the failed upload |
+| Opening a manual says it has no page numbers yet | It was loaded before 2026-12-29 | Follow "Page numbers" below |
+| The Library has no Add or Remove | The server runs with `PUBLIC_MODE=true`, or is older than the page | Check `can_edit` in `/health`, then restart the backend |
+| A source is flagged in the admin list, and nobody flagged it | The server was killed while saving a manual | Delete it there, then add the manual again |
 | An answer about the wrong device | The passages came from another manual | Name the device in the question, and check the titles in `/retrieve` |
 | The first question after a start is slow | The embedding model is loading | Wait. The container image already includes it |
+
+## Add a manual
+
+In the Library window at `/desk.html`: Add a manual, choose the PDF (up to 150 MB), check the name, Add it. Indexing takes about 10 passages a second on an M2 Max, so a 370-page manual needs a minute or more. Nothing is saved until all of it is indexed. Remove also clears the saved answers that used the manual.
 
 ## Page numbers
 

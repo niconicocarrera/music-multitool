@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closest, linkPages, pagesOf, reason, refused, route, tries } from '../src/desk/ask.ts'
+import { closest, linkPages, pagesOf, reason, refused, route, tries, filterSources, nameOf, uses, wholePage } from '../src/desk/ask.ts'
+import type { Answer } from '../src/desk/ask.ts'
+import type { Source } from '../src/types/index.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
 import { command, FIRST_JOB, missing } from '../src/desk/transcode.ts'
@@ -139,4 +141,18 @@ test('a failed request shows our words, never the browser\u2019s', () => {
   assert.equal(reason(new TypeError('Failed to fetch'), 'quiet'), 'quiet')
   assert.equal(reason(new SyntaxError('Unexpected token < in JSON'), 'quiet'), 'quiet', 'a web page came back in place of data')
   assert.match(reason(new DOMException('signal timed out', 'TimeoutError'), 'quiet'), /^That took too long/)
+})
+
+test('manuals are found by name or maker, however they are typed', () => {
+  const shelf = [{ id: 'a', title: 'SP-404SX Manual', gear_tags: ['Roland'] }, { id: 'b', title: 'Moog Mavis' }] as Source[]
+  const found = (typed: string) => filterSources(shelf, typed).map((s) => s.id).join()
+  assert.deepEqual(['', 'sp404', 'roland 404', 'mavis moog', 'korg', '--'].map(found), ['a,b', 'a', 'a', 'b', '', 'a,b'])
+  assert.equal(nameOf('Moog_Mavis__v1.2.PDF'), 'Moog Mavis v1.2')
+})
+
+test('a page opened from the library has no mark, and an answer knows its manuals', () => {
+  const page = wholePage({ source_id: 's', title: 'SP-404SX Manual', pdf_page: 49, printed: 47, before: 48, after: null, text: 'Hold  FUNC.' })
+  assert.deepEqual(page, { id: 's:49', title: 'SP-404SX Manual', label: 'p. 47', text: 'Hold FUNC.', mark: '', at: { source: 's', pdf: 49, before: 48, after: null } })
+  const answer = { kind: 'passages', q: '', lead: '', gap: '', steps: closest([sp], 'midi') } as Answer
+  assert.ok(uses(answer, 's') && !uses(answer, 'b') && !uses(STARTERS[0], 's'))
 })

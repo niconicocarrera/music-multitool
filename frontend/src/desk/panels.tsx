@@ -1,5 +1,4 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import type { Source } from '../types'
 import type { Answer, Kind, Page } from './ask'
 import { Catch } from './Catch'
 import { STARTERS } from './content'
@@ -129,26 +128,54 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
   )
 }
 
-export function PagePanel({ page, onBack }: { page: Page; onBack?: () => void }) {
+type PageProps = {
+  page: Page
+  /** Why the last page asked for did not open. */
+  note: string
+  onTurn: (source: string, to: { pdf?: number; printed?: number }) => void
+  onBack?: () => void
+}
+
+export function PagePanel({ page, note, onTurn, onBack }: PageProps) {
+  const top = useRef<HTMLParagraphElement>(null)
   const mark = useRef<HTMLElement>(null)
-  useEffect(() => { mark.current?.scrollIntoView({ block: 'nearest' }) }, [page])
-  const at = page.text.indexOf(page.mark)
+  useEffect(() => { (mark.current ?? top.current)?.scrollIntoView({ block: 'nearest' }) }, [page])
+  const start = page.text.indexOf(page.mark)
+  const { at } = page
   return (
     <>
-      <p className="where">{page.heading ?? page.title}{page.label && <><br />{page.label.replace(/^p\. /, 'Page ')}</>}</p>
+      <p className="where" ref={top}>{page.heading ?? page.title}{page.label && <><br />{page.label.replace(/^p\. /, 'Page ')}</>}</p>
+      {at && (
+        <div className="turn">
+          <button type="button" className="btn" disabled={at.before === null} onClick={() => onTurn(at.source, { pdf: at.before ?? at.pdf - 1 })}>Previous</button>
+          <button type="button" className="btn" disabled={at.after === null} onClick={() => onTurn(at.source, { pdf: at.after ?? at.pdf + 1 })}>Next</button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const printed = Number(new FormData(e.currentTarget).get('page'))
+              e.currentTarget.reset()
+              if (printed) onTurn(at.source, { printed })
+            }}
+          >
+            <input name="page" type="number" min="1" max="9999" required aria-label="Page number" placeholder="Page" />
+            <button className="btn">Go</button>
+          </form>
+        </div>
+      )}
+      <p role="alert">{note}</p>
       {page.text === page.mark
         ? <blockquote><Keys text={page.text} /></blockquote>
         : (
           <div className="sheet">
-            <Keys text={page.text.slice(0, at)} />
-            <mark ref={mark}><Keys text={page.mark} /></mark>
-            <Keys text={page.text.slice(at + page.mark.length)} />
+            <Keys text={page.text.slice(0, start)} />
+            {page.mark && <mark ref={mark}><Keys text={page.mark} /></mark>}
+            <Keys text={page.text.slice(start + page.mark.length)} />
           </div>
         )}
       {page.link
         ? <a href={page.link.url} target="_blank" rel="noopener noreferrer">Get the full manual from {page.link.maker}</a>
         : <p className="gap">Text read from the PDF, so tables and diagrams can look scrambled.</p>}
-      {onBack && <div className="row"><button type="button" className="btn" onClick={onBack}>Back to the answer</button></div>}
+      {onBack && <div className="row"><button type="button" className="btn" onClick={onBack}>Back to Ask</button></div>}
     </>
   )
 }
@@ -212,28 +239,5 @@ export function TranscodePanel({ job, onJob }: { job: Job; onJob: (job: Job) => 
         <a href="https://dj-transcode.pages.dev" target="_blank" rel="noopener noreferrer">Windows and more formats</a>
       </div>
     </div>
-  )
-}
-
-/** Null while loading. 'failed' when the backend did not reply. */
-export type Library = Source[] | 'failed' | null
-
-export function LibraryPanel({ library, onRetry }: { library: Library; onRetry: () => void }) {
-  if (library === null) return <p>Loading the library.</p>
-  if (library === 'failed') {
-    return (
-      <>
-        <p role="alert">The library did not load. The starter questions still work.</p>
-        <button type="button" className="btn" onClick={onRetry}>Try again</button>
-      </>
-    )
-  }
-  return (
-    <>
-      <ul className="library">
-        {library.map((s) => <li key={s.id}><b>{s.title}</b>{s.source_type === 'pdf' ? 'Manual' : 'Web page or notes'}</li>)}
-      </ul>
-      <p>{library.length ? 'Answers come only from these.' : 'Nothing is loaded yet.'}</p>
-    </>
   )
 }

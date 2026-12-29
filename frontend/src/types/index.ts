@@ -23,6 +23,23 @@ export interface QueryResponse {
   passages: Passage[]
 }
 
+/** One page of a manual, rebuilt from the stored text. `before` and `after` skip pages with no text. */
+export interface ManualPage {
+  source_id: string
+  title: string
+  pdf_page: number
+  printed: number | null
+  before: number | null
+  after: number | null
+  text: string
+}
+
+export type AddStep =
+  | { step: 'reading' }
+  | { step: 'indexing'; done: number; of: number }
+  | { step: 'ready'; source_id: string; title: string }
+  | { step: 'refused'; message: string; source_id?: string | null }
+
 export interface Source {
   id: string
   title: string

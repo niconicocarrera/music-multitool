@@ -1,9 +1,11 @@
 // Turns backend results into what the Ask and Manual page windows show. No network and no React here.
-import type { Passage } from '../types'
+import type { ManualPage, Passage, Source } from '../types'
 
 export type Kind = 'answer' | 'partial' | 'refusal' | 'passages' | 'written'
 /** One manual page. `mark` is the part of `text` to highlight. */
-export type Page = { id: string; title: string; label: string; heading?: string; text: string; mark: string; link?: { url: string; maker: string } }
+export type Page = { id: string; title: string; label: string; heading?: string; text: string; mark: string; link?: { url: string; maker: string }; at?: Spot }
+/** Where a page sits in a loaded manual. `before` and `after` are null at the ends, and missing when not known yet. */
+export type Spot = { source: string; pdf: number; before?: number | null; after?: number | null }
 export type Step = { text: string; page: Page }
 export type Answer = { kind: Kind; q: string; lead: string; steps: Step[]; gap: string; tries?: string[]; written?: { by: string; text: string; pages: Page[]; opens?: Page } }
 
@@ -43,10 +45,30 @@ export function pagesOf(passages: Passage[], about: string): Page[] {
       if (!text || known?.text.includes(text)) return
       const label = mark.printed ? `p. ${mark.printed}` : mark.pdf_page ? `PDF page ${mark.pdf_page}` : ''
       const whole = known && !text.includes(known.text) ? `${known.text}\n…\n${text}` : text
-      found.set(id, { id, title: passage.title, label, text: whole, mark: '' })
+      const at = mark.pdf_page ? { source: passage.source_id, pdf: mark.pdf_page } : undefined
+      found.set(id, { id, title: passage.title, label, text: whole, mark: '', at })
     })
   }
   return [...found.values()].map((page) => ({ ...page, mark: best(page.text, about, among).lines }))
+}
+
+/** A page opened from the library or paged to. Nothing is marked, since no answer points at it. */
+export function wholePage({ source_id, title, pdf_page, printed, before, after, text }: ManualPage): Page {
+  const [page] = pagesOf([{ source_id, title, content: text, pages: [{ start: 0, pdf_page, printed }], similarity: 1 }], '')
+  return { ...page, mark: '', at: { source: source_id, pdf: pdf_page, before, after } }
+}
+
+/** True when the answer was written from this manual. */
+export const uses = (answer: Answer, source: string) =>
+  [...answer.steps.map((s) => s.page), ...(answer.written?.pages ?? [])].some((p) => p.at?.source === source)
+
+/** "SP-404SX_manual.PDF" becomes "SP-404SX manual". */
+export const nameOf = (file: string) => file.replace(/\.pdf$/i, '').replace(/[_\s]+/g, ' ').trim()
+
+/** Every word typed has to be in the name or the maker, in any order and with any punctuation. */
+export function filterSources(sources: Source[], typed: string): Source[] {
+  const words = typed.split(/\s+/).map(squash).filter(Boolean)
+  return sources.filter((s) => words.every((w) => squash([s.title, ...(s.gear_tags ?? [])].join(' ')).includes(w)))
 }
 
 /** One page per passage: the page whose lines match the question best. */

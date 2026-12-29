@@ -1,4 +1,4 @@
-import type { QueryResponse, SearchResponse, Source, Session, Message } from '../types'
+import type { AddStep, ManualPage, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
 import { getModel } from './model'
 
 // In dev, Vite proxies /api → localhost:8000
@@ -16,10 +16,59 @@ export async function askQuestion(question: string, signal?: AbortSignal): Promi
     body: JSON.stringify({ question, provider: own?.provider, model: own?.model }),
     signal,
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null) as { detail?: unknown } | null
-    throw new Error(typeof body?.detail === 'string' ? body.detail : '')
+  if (!res.ok) throw await refusal(res)
+  return res.json()
+}
+
+/** The server's own words for what went wrong, or an empty message when it had none. */
+async function refusal(res: Response): Promise<Error> {
+  const body = await res.json().catch(() => null) as { detail?: unknown } | null
+  return new Error(typeof body?.detail === 'string' ? body.detail : '')
+}
+
+/** Null when no server answers. */
+export async function serverStatus(signal?: AbortSignal): Promise<{ canEdit: boolean } | null> {
+  try {
+    const res = await fetch(`${BASE}/health`, { signal })
+    return res.ok ? { canEdit: (await res.json()).can_edit === true } : null
+  } catch {
+    return null
   }
+}
+
+/** Adds a PDF. The server sends one line of JSON per step, and saves nothing until the last. */
+export async function addManual(file: File, title: string, maker: string, onStep: (step: AddStep) => void, signal: AbortSignal): Promise<AddStep> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('title', title)
+  form.append('gear_tags', maker)
+  const res = await fetch(`${BASE}/ingest/pdf/steps`, { method: 'POST', body: form, signal })
+  if (!res.ok || !res.body) throw await refusal(res)
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let rest = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) throw new Error('') // the connection closed before the last step
+    const lines = (rest + value).split('\n')
+    rest = lines.pop()!
+    for (const line of lines) {
+      const step = JSON.parse(line) as AddStep
+      if (step.step === 'ready' || step.step === 'refused') return step
+      onStep(step)
+    }
+  }
+}
+
+export async function removeManual(id: string): Promise<void> {
+  const res = await fetch(`${BASE}/admin/sources/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw await refusal(res)
+}
+
+/** One page as text: by its number in the file, by its printed number, or the first one. */
+export async function readManual(id: string, at: { pdf?: number; printed?: number } = {}, signal?: AbortSignal): Promise<ManualPage> {
+  const query = new URLSearchParams(Object.entries(at).map(([k, v]) => [k, String(v)]))
+  const res = await fetch(`${BASE}/sources/${id}/pages?${query}`, { signal })
+  if (!res.ok) throw await refusal(res)
   return res.json()
 }
 

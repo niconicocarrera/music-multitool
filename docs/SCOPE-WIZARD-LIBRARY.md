@@ -1,6 +1,6 @@
 # Scope: one wizard, and a real library
 
-_2026-12-29. From Nico's first hands-on pass. Nothing here is built yet. Written so that someone new, or a smaller model, can build one slice at a time without asking what was meant._
+_2026-12-29. From Nico's first hands-on pass. Built so far: slice 1, and slice 2 except finding a word. Written so that someone new, or a smaller model, can build one slice at a time without asking what was meant._
 
 ## In short
 
@@ -14,8 +14,8 @@ _2026-12-29. From Nico's first hands-on pass. Nothing here is built yet. Written
 |---|---|---|---|
 | Wizard | Takes any request and sends it to the right window | Word rules only. Knows Ask and Transcode | Library, Manual, model settings, memory of what is on screen |
 | Ask | Answers a question from the manuals | Works | Asking about one chosen manual |
-| Library | The shelf: add, find, open, remove | A plain list | All four |
-| Manual | The open book: read any page | Shows only the page an answer used | Opening a manual yourself, next and previous page, finding a word |
+| Library | The shelf: add, find, open, remove | Works | "Ask about this one" |
+| Manual | The open book: read any page | Opens from Library or an answer. Previous, next, go to page | Finding a word |
 | DJ Transcode | Builds a convert command | Works | Being filled in by the wizard |
 | Model settings | Connect your own model | Hidden inside Ask | Move it next to the wizard, since it now powers everything |
 
@@ -104,21 +104,22 @@ Limits: the phrases were written by Claude, not by musicians, and only one model
 | Loading stops halfway | Nothing half-loaded stays behind |
 | Server does not allow adding | No add button. One line says why |
 | Backend is not running | "The manual server is not running", not "did not load" |
+| You remove a manual the answer on screen used | The answer is replaced by a line saying so, with "Try again" |
 
-### Backend faults to fix in this slice
+### Backend faults fixed in this slice
 - `ingest.py` saves the manual's entry before its text. If indexing fails, an empty manual stays in the list. Save the entry last, or remove it on failure.
 - It rejects `.PDF` in capitals.
 - Indexing blocks every other request until it finishes.
 - There is no size limit and no check for duplicates.
 - Removing a manual leaves saved answers that were written from it. Delete those too.
-- `/ingest/url` fetches any address it is given. Leave it out of the shell.
+- `/ingest/url` fetches any address it is given. It is not in the shell. The fault itself is still there.
 
 ## Manual, exactly
 
 - Opens from a citation, from Library, or from the wizard ("open page 47 of the 404 manual").
 - Previous, next, go to page, and find a word.
 - Page numbers are the printed ones. "PDF page 12" shows only where none can be read.
-- New read-only request: `GET /sources/{id}/pages/{n}`. It rebuilds the page from stored text. Tested on both manuals: 460 of 461 pages came back exact, so nothing needs to be loaded again for this.
+- `GET /sources/{id}/pages` gives the first page, `?pdf=49` a page of the file, `?printed=47` a printed number. It rebuilds the page from stored text. Tested on both manuals: all 461 pages can be reached, and 460 came back exact.
 - It shows text, not a picture of the page, so tables and diagrams still look scrambled. Showing the real page means keeping the PDF. That comes with slice 5.
 
 ## Slices, in order
