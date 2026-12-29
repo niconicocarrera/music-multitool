@@ -62,6 +62,19 @@ def generate_answer(question: str, chunks: list[dict], choice: llm.ModelChoice) 
     return llm.complete(choice, SYSTEM_PROMPT, f"Sources:\n{context}\n\nQuestion: {question}")
 
 
+def _passages(chunks: list[dict]) -> list[dict]:
+    return [
+        {
+            "source_id": c["source_id"],
+            "title": c["source_title"],
+            "content": c["content"],
+            "pages": c["pages"],
+            "similarity": round(c["similarity"], 3),
+        }
+        for c in chunks
+    ]
+
+
 def retrieve(db: Client, question: str, user_id: str | None) -> dict:
     """Search only: the passages and their score, with no model call and no cost."""
     chunks = search_chunks(db, embed(question), user_id)
@@ -69,16 +82,7 @@ def retrieve(db: Client, question: str, user_id: str | None) -> dict:
     return {
         "confidence_score": confidence,
         "low_confidence": confidence < LOW_CONFIDENCE_THRESHOLD,
-        "passages": [
-            {
-                "source_id": c["source_id"],
-                "title": c["source_title"],
-                "content": c["content"],
-                "pages": c["pages"],
-                "similarity": round(c["similarity"], 3),
-            }
-            for c in chunks
-        ],
+        "passages": _passages(chunks),
     }
 
 
@@ -101,6 +105,7 @@ def query(
             "from_cache": True,
             "source_ids": cached["source_ids"],
             "low_confidence": cached["confidence_score"] < LOW_CONFIDENCE_THRESHOLD,
+            "passages": [],  # the cache keeps the answer, not what it was written from
         }
 
     chunks = search_chunks(db, question_embedding, user_id)
@@ -111,6 +116,7 @@ def query(
             "from_cache": False,
             "source_ids": [],
             "low_confidence": True,
+            "passages": [],
         }
 
     choice = llm.choose(provider, model, api_key)
@@ -137,4 +143,5 @@ def query(
         "from_cache": False,
         "source_ids": source_ids,
         "low_confidence": confidence < LOW_CONFIDENCE_THRESHOLD,
+        "passages": _passages(chunks),
     }

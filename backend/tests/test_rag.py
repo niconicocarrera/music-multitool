@@ -105,3 +105,9 @@ def test_the_model_sees_the_page_above_its_text(make_db, make_chunk, monkeypatch
     rag.query(make_db(chunks=[make_chunk(pages=PAGES), make_chunk(source_id="s2")]), "q", None)
     assert "| HIGH]\n[p. 47]\nHold SHIFT\n[PDF page 50]\nand press pad 7." in seen[0]
     assert "| HIGH]\nHold SHIFT and press pad 7." in seen[0]
+
+
+def test_an_answer_comes_with_the_passages_it_was_written_from(make_db, make_chunk, generated):
+    [passage] = rag.query(make_db(chunks=[make_chunk(pages=PAGES)]), "q", None)["passages"]
+    assert (passage["title"], passage["pages"]) == ("SP-404SX Manual", PAGES)
+    assert rag.query(make_db(), "q", None)["passages"] == []
