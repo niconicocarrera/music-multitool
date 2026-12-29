@@ -82,10 +82,18 @@ export default function App() {
   const front = stack[stack.length - 1]
 
   const raise = (id: WindowId) => setStack((s) => (s[s.length - 1] === id ? s : [...s.filter((w) => w !== id), id]))
+  // On a phone the button that was pressed ends up in a hidden tab, so the keyboard carries on from the tab itself.
+  const switched = useRef(false)
+  useEffect(() => {
+    if (switched.current && !document.activeElement?.closest('.wizard')) document.querySelector<HTMLElement>('.dock [data-selected]')?.focus({ preventScroll: true })
+    switched.current = false
+  }, [front])
   const show = (id: WindowId) => {
     setOpen((o) => (o.includes(id) ? o : [...o, id]))
     raise(id)
-    if (phone) scrollTo(0, 0)
+    if (!phone) return
+    scrollTo(0, 0)
+    switched.current = true
   }
 
   const load = useCallback(() => {
@@ -93,6 +101,14 @@ export default function App() {
     listSources().then(setLibrary, () => setLibrary('failed'))
   }, [])
   useEffect(load, [load])
+
+  // A button in Ask often replaces itself with an answer. Without this the keyboard would start over at the top of the page.
+  const asked = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (pressed.current && document.activeElement === document.body) asked.current?.focus({ preventScroll: true })
+    pressed.current = false
+  }, [view])
 
   function answered(answer: Answer) {
     setView({ at: 'answer', answer })
@@ -141,17 +157,19 @@ export default function App() {
 
   const panels: Record<WindowId, React.ReactNode> = {
     ask: (
-      <AskPanel
-        view={view}
-        cited={cited}
-        model={getModel()?.model ?? ''}
-        onAsk={ask}
-        onCite={(page) => { setCited(page); show('page') }}
-        onHome={home}
-        onLibrary={() => show('library')}
-        onModel={() => { turn.current++; setView({ at: 'model', q: question }) }}
-        onModelDone={() => (question ? ask(question) : home())}
-      />
+      <div className="asked" ref={asked} tabIndex={-1} role="group" aria-label="Question and answer" onClickCapture={() => { pressed.current = true }}>
+        <AskPanel
+          view={view}
+          cited={cited}
+          model={getModel()?.model ?? ''}
+          onAsk={ask}
+          onCite={(page) => { setCited(page); show('page') }}
+          onHome={home}
+          onLibrary={() => show('library')}
+          onModel={() => { turn.current++; setView({ at: 'model', q: question }) }}
+          onModelDone={() => (question ? ask(question) : home())}
+        />
+      </div>
     ),
     page: <PagePanel page={cited} onBack={phone ? () => show('ask') : undefined} />,
     convert: <TranscodePanel job={job} onJob={setJob} />,
