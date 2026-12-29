@@ -60,6 +60,8 @@ A passage shows the number printed on the page. Where none can be read, it says 
 
 `docker compose up --build` runs the same container locally. Use `PUBLIC_MODE=false docker compose up` to upload manuals.
 
+- Update the backend before the frontend. The window shell at `/desk.html` needs the passages that the newer `/query` returns.
+
 ## Hand it over
 
 The new owner needs their own Supabase project, the manuals (upload them again), and this file. Do not pass on keys: create new ones and revoke the old.

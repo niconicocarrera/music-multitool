@@ -81,6 +81,8 @@ cd backend  && pip install -r requirements.txt && uvicorn main:app --reload
 cd frontend && npm install && npm run dev
 ```
 
+Today's app is at `localhost:5173`, and the next interface is at `localhost:5173/desk.html`.
+
 ## Ask it from Claude Code (MCP server)
 
 `mcp/` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code can use the manual
@@ -136,12 +138,14 @@ web app has the same settings under **Model**.
 ```bash
 cd backend && pip install -r requirements-dev.txt && python -m pytest
 cd mcp     && pip install -r requirements-dev.txt && python -m pytest
+cd frontend && npm install && npm test   # needs Node 22.18 or newer
 ```
 
 Covered: chunk size and overlap, page numbers, confidence scoring, retrieval thresholds, the refusal and cache
-paths, model choice and provider errors, and both MCP tools called through a real MCP client session.
+paths, model choice and provider errors, and both MCP tools called through a real MCP client session. In the frontend: where a question goes, which
+page a number opens, error messages, window layout, and the transcode command as text.
 
-CI runs lint and these tests on every push and pull request to `main`, then builds the container and
+CI runs lint and these tests on every push and pull request to `main`, then builds the frontend and the container and
 checks that it starts. It has no secrets, so Supabase
 and every model provider are stubbed. Live retrieval and real model calls are only checked by hand.
 
@@ -157,7 +161,7 @@ Running and fixing it: [RUNBOOK.md](RUNBOOK.md).
 
 Working MVP. Ingestion, retrieval, grounded generation, semantic caching, confidence scoring,
 session persistence, and the admin review flow are built. Source deduplication, clickable
-citations, and a mobile layout are not.
+citations, and a mobile layout are not. The next interface has the last two.
 
 ## License
 
