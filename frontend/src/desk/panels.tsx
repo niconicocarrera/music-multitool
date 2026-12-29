@@ -25,7 +25,7 @@ export type AskView =
 const STATUS: Record<Kind, string> = {
   answer: 'Covered by the manuals',
   partial: 'Partly covered',
-  refusal: 'Not covered',
+  refusal: 'Not found',
   passages: 'Closest passages, not an answer',
   written: 'Written by your model',
 }

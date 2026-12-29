@@ -33,7 +33,7 @@ async function find(q: string): Promise<Answer> {
   const model = getModel()
   if (!model) {
     const steps = closest((await searchManuals(q)).passages, q)
-    if (!steps.length) return refusal(q, 'Nothing in the manuals comes close to that, so I will not guess.')
+    if (!steps.length) return refusal(q, 'I did not find that in the manuals. Try naming the gear, or use other words.')
     return {
       kind: 'passages', q, steps,
       lead: steps.length === 1 ? 'This is the closest passage in the manuals.' : `These are the ${steps.length} closest passages in the manuals.`,
@@ -41,7 +41,7 @@ async function find(q: string): Promise<Answer> {
     }
   }
   const reply = await askQuestion(q)
-  if (refused(reply.answer)) return refusal(q, 'The manuals do not cover that, so I will not guess.')
+  if (refused(reply.answer)) return refusal(q, 'I did not find that in the manuals. Try naming the gear, or use other words.')
   // A saved answer comes without its passages. Search again, so its page numbers still open.
   const passages = reply.from_cache ? (await searchManuals(q)).passages : reply.passages
   const pages = pagesOf(passages, q)
