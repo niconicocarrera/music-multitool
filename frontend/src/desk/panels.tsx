@@ -96,6 +96,11 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
           ))}
         </ol>
       )}
+      {answer.tries && (
+        <ul className="starters">
+          {answer.tries.map((q) => <li key={q}><button type="button" onClick={() => onAsk(q)}>{q}</button></li>)}
+        </ul>
+      )}
       <p className="gap"><Keys text={answer.gap} /></p>
       <div className="row">
         <button type="button" className="btn" onClick={onHome}>All questions</button>

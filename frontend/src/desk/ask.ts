@@ -5,7 +5,7 @@ export type Kind = 'answer' | 'partial' | 'refusal' | 'passages' | 'written'
 /** One manual page. `mark` is the part of `text` to highlight. */
 export type Page = { id: string; title: string; label: string; heading?: string; text: string; mark: string; link?: { url: string; maker: string } }
 export type Step = { text: string; page: Page }
-export type Answer = { kind: Kind; q: string; lead: string; steps: Step[]; gap: string; written?: { by: string; text: string; pages: Page[]; opens?: Page } }
+export type Answer = { kind: Kind; q: string; lead: string; steps: Step[]; gap: string; tries?: string[]; written?: { by: string; text: string; pages: Page[]; opens?: Page } }
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const tidy = (s: string) => s.split('\n').map((l) => l.replace(/(\.\s*){4,}/g, ' … ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
@@ -122,10 +122,17 @@ const GEAR: [RegExp, string][] = [
  * Where a question goes. Search always returns the nearest text it has, so a question that is only about
  * gear with no manual is refused here. Gear that is not in the list above still reaches the search.
  */
-export function route(q: string, titles: string[]): { to: 'convert' | 'search' } | { to: 'refuse'; missing: string } {
+export function route(q: string, titles: string[]): { to: 'convert' } | { to: 'search'; missing: string[] } | { to: 'refuse'; missing: string } {
   const named = GEAR.filter(([re]) => re.test(q))
   if (FORMATS.test(q) && !named.length) return { to: 'convert' }
   const missing = named.filter(([re]) => !titles.some((t) => re.test(t)))
   if (titles.length && missing.length && missing.length === named.length) return { to: 'refuse', missing: missing[0][1] }
-  return { to: 'search' }
+  return { to: 'search', missing: titles.length ? missing.map(([, name]) => name) : [] }
+}
+
+/** The same question once per device in the library. None if it already names gear, since that would not help. */
+export function tries(q: string, titles: string[]): string[] {
+  const names = [...new Set(titles.map((t) => GEAR.find(([re]) => re.test(t))?.[1] ?? t.replace(/\s*((owner|user)['’]?s\s*)?manual.*$/i, '')))]
+  if (GEAR.some(([re]) => re.test(q)) || names.some((name) => squash(q).includes(squash(name)))) return []
+  return names.map((name) => `${q.replace(/[\s?.!]+$/, '')} on the ${name}?`)
 }

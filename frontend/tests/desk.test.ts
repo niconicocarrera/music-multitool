@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closest, linkPages, pagesOf, refused, route } from '../src/desk/ask.ts'
+import { closest, linkPages, pagesOf, refused, route, tries } from '../src/desk/ask.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
 import { command, FIRST_JOB } from '../src/desk/transcode.ts'
@@ -102,6 +102,18 @@ test('page numbers in a written answer open the page they mean', () => {
   assert.deepEqual(links('Turn it up 47 times at 120 bpm.'), [])
   const text = 'One (SP-404SX Manual, p. 47). Two.'
   assert.equal(linkPages(text, pages).map((p) => (typeof p === 'string' ? p : p.text)).join(''), text)
+})
+
+test('an empty result offers the question again with each device named', () => {
+  assert.deepEqual(tries('What is the biggest SD card?', TITLES), ['What is the biggest SD card on the SP-404SX?', 'What is the biggest SD card on the BeatStep Pro?'])
+  assert.deepEqual(tries('biggest card on the 404', TITLES), [], 'already names it')
+  assert.deepEqual(tries('biggest card', ['Drumlogue Owner’s Manual v2']), ['biggest card on the Drumlogue?'], 'gear the shell does not know')
+  assert.deepEqual(tries('biggest card', []), [], 'library not loaded')
+})
+
+test('a question about two devices names the one with no manual', () => {
+  assert.deepEqual(route('Is the BeatStep Pro gate safe for the Mavis at 5 volts?', TITLES), { to: 'search', missing: ['Moog Mavis'] })
+  assert.deepEqual(route('SP-404SX to BeatStep Pro', TITLES), { to: 'search', missing: [] })
 })
 
 test('both spellings of the refusal are recognised', () => {

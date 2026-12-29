@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { askQuestion, listSources, searchManuals } from '../lib/api'
 import { getModel, isReturningFromOpenRouter } from '../lib/model'
-import { closest, linkPages, pagesOf, refused, route, type Answer, type Kind } from './ask'
+import { closest, linkPages, pagesOf, refused, route, tries, type Answer, type Kind } from './ask'
 import { starter, STARTERS } from './content'
 import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
@@ -28,12 +28,19 @@ const LINES: Record<Kind, string> = {
 const SILENT = 'The manuals are not answering right now. The starter questions still work.'
 const refusal = (q: string, lead: string): Answer => ({ kind: 'refusal', q, lead, steps: [], gap: 'The library lists everything I can answer from.' })
 
+function nothing(q: string, titles: string[]): Answer {
+  const again = tries(q, titles)
+  return again.length
+    ? { ...refusal(q, 'I did not find that. It helps to name the gear:'), tries: again }
+    : refusal(q, 'I did not find that in the manuals. The words may differ there, so try asking another way.')
+}
+
 /** The visitor's own model writes the answer. Without one this is search only, which costs nobody anything. */
-async function find(q: string): Promise<Answer> {
+async function find(q: string, titles: string[]): Promise<Answer> {
   const model = getModel()
   if (!model) {
     const steps = closest((await searchManuals(q)).passages, q)
-    if (!steps.length) return refusal(q, 'I did not find that in the manuals. Try naming the gear, or use other words.')
+    if (!steps.length) return nothing(q, titles)
     return {
       kind: 'passages', q, steps,
       lead: steps.length === 1 ? 'This is the closest passage in the manuals.' : `These are the ${steps.length} closest passages in the manuals.`,
@@ -41,7 +48,7 @@ async function find(q: string): Promise<Answer> {
     }
   }
   const reply = await askQuestion(q)
-  if (refused(reply.answer)) return refusal(q, 'I did not find that in the manuals. Try naming the gear, or use other words.')
+  if (refused(reply.answer)) return nothing(q, titles)
   // A saved answer comes without its passages. Search again, so its page numbers still open.
   const passages = reply.from_cache ? (await searchManuals(q)).passages : reply.passages
   const pages = pagesOf(passages, q)
@@ -111,8 +118,10 @@ export default function App() {
     setView({ at: 'busy', q })
     setLine('Give me a moment. I am reading.')
     try {
-      const answer = await find(q)
-      if (mine === turn.current) answered(answer)
+      const answer = await find(q, titles)
+      if (mine !== turn.current) return
+      const missing = way.to === 'search' ? way.missing.join(' or the ') : ''
+      answered(missing ? { ...answer, gap: `I have no manual for the ${missing}, so this is half the picture at best. ${answer.gap}` } : answer)
     } catch (error) {
       if (mine !== turn.current) return
       setView({ at: 'failed', q, why: (error instanceof Error && !(error instanceof TypeError) && error.message) || SILENT })

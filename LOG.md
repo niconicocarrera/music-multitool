@@ -5,6 +5,7 @@
 - Ask in the shell (`/desk.html`) is connected. With no model it shows the closest passages, which costs nothing and never uses the server's key. With a visitor's own model it shows the written answer.
 - Page numbers in an answer open the page, with the matching lines highlighted. A page the model was not given is called out. `/query` now returns the passages it used.
 - Search is the weak part: on the 16 eval questions with a known answer, it returned the right passage for 10. An empty result now says "Not found", since the manual may still cover it.
+- An empty result that names no gear offers the same question for each device in the library. Offline, 11 of 16 test questions then reach the right passage. A question about two devices says which one has no manual.
 - Checked against a local copy of both manuals and mistral:7b in Ollama. Not run against the live database or a paid provider.
 - Passages now carry page numbers: the printed number to show, and the PDF page to open. In the SP-404SX file they differ by 2, and start again for each of its seven languages.
 - Chunk text is unchanged, so nothing is embedded or uploaded again. `backend/scripts/add_pages.py` adds pages to a loaded manual after checking the PDF against the stored chunks.
