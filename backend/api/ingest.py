@@ -15,6 +15,7 @@ def _store_chunks(db: Client, source_id: str, chunks: list[dict], embeddings: li
             "embedding": emb,
             "chunk_index": chunk["chunk_index"],
             "token_count": chunk["token_count"],
+            "pages": chunk.get("pages"),
         }
         for chunk, emb in zip(chunks, embeddings)
     ]

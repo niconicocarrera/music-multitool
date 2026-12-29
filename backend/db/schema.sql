@@ -25,6 +25,7 @@ create table chunks (
   embedding vector(384),
   chunk_index integer not null,
   token_count integer,
+  pages jsonb, -- where each PDF page starts in content: [{start, pdf_page, printed}]
   created_at timestamptz not null default now()
 );
 

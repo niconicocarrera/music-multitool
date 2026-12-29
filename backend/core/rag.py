@@ -11,7 +11,7 @@ SYSTEM_PROMPT = """You are a music gear expert assistant. You answer questions a
 Rules:
 - Base every answer strictly on the provided source chunks. Do not speculate beyond them.
 - If sources don't cover the question, say: "I don't have documentation for this yet. Try uploading the manual or a relevant source."
-- Always cite which source you drew from (by title).
+- Always cite which source you drew from, by title and by the page marked above the text, like (SP-404SX Manual, p. 47). Text with no page mark has no page: cite the title alone.
 - When a MIDI routing diagram, signal chain, or connection diagram would help clarity, output a fenced ```mermaid code block.
 - Use simple diagrams (text arrows →) for 2-step connections, Mermaid for anything more complex.
 - Structure responses: direct answer first, then details, then sources.
@@ -33,12 +33,31 @@ def search_chunks(db: Client, question_embedding: list[float], user_id: str | No
         "match_chunks",
         {"query_embedding": question_embedding, "match_threshold": 0.75, "match_count": TOP_K, "p_user_id": user_id},
     ).execute()
-    return result.data or []
+    chunks = result.data or []
+    if chunks:
+        # Read apart from match_chunks, so the search function does not have to change.
+        rows = db.table("chunks").select("id, pages").in_("id", [c["id"] for c in chunks]).execute().data
+        pages = {row["id"]: row["pages"] or [] for row in rows}
+        for chunk in chunks:
+            chunk["pages"] = pages.get(chunk["id"], [])
+    return chunks
+
+
+def mark_pages(content: str, pages: list[dict]) -> str:
+    """Put the page number above the text of each page. The MCP server has the same function."""
+    if not pages:
+        return content
+    ends = [page["start"] for page in pages[1:]] + [len(content)]
+    parts = []
+    for page, end in zip(pages, ends):
+        name = f"p. {page['printed']}" if page["printed"] else f"PDF page {page['pdf_page']}"
+        parts.append(f"[{name}]\n{content[page['start']:end].strip()}")
+    return "\n".join(parts)
 
 
 def generate_answer(question: str, chunks: list[dict], choice: llm.ModelChoice) -> str:
     context = "\n\n---\n\n".join(
-        f"[Source: {c['source_title']} | {c['tier'].upper()}]\n{c['content']}" for c in chunks
+        f"[Source: {c['source_title']} | {c['tier'].upper()}]\n{mark_pages(c['content'], c['pages'])}" for c in chunks
     )
     return llm.complete(choice, SYSTEM_PROMPT, f"Sources:\n{context}\n\nQuestion: {question}")
 
@@ -55,6 +74,7 @@ def retrieve(db: Client, question: str, user_id: str | None) -> dict:
                 "source_id": c["source_id"],
                 "title": c["source_title"],
                 "content": c["content"],
+                "pages": c["pages"],
                 "similarity": round(c["similarity"], 3),
             }
             for c in chunks

@@ -82,3 +82,26 @@ def test_retrieve_returns_passages_without_a_model(make_db, make_chunk, generate
 
 def test_retrieve_with_no_match_is_empty(make_db, generated):
     assert rag.retrieve(make_db(), "q", None) == {"confidence_score": 0, "low_confidence": True, "passages": []}
+
+
+PAGES = [{"start": 0, "pdf_page": 49, "printed": 47}, {"start": 11, "pdf_page": 50, "printed": None}]
+
+
+def test_retrieve_names_the_page_of_each_passage(make_db, make_chunk):
+    [passage] = rag.retrieve(make_db(chunks=[make_chunk(pages=PAGES)]), "q", None)["passages"]
+    assert passage["pages"] == PAGES
+    assert passage["content"] == "Hold SHIFT and press pad 7."
+
+
+def test_manuals_without_page_numbers_still_work(make_db, make_chunk):
+    [passage] = rag.retrieve(make_db(chunks=[make_chunk()]), "q", None)["passages"]
+    assert passage["pages"] == []
+
+
+def test_the_model_sees_the_page_above_its_text(make_db, make_chunk, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "server-key")
+    seen = []
+    monkeypatch.setattr(rag.llm, "complete", lambda choice, system, prompt: seen.append(prompt) or "ok")
+    rag.query(make_db(chunks=[make_chunk(pages=PAGES), make_chunk(source_id="s2")]), "q", None)
+    assert "| HIGH]\n[p. 47]\nHold SHIFT\n[PDF page 50]\nand press pad 7." in seen[0]
+    assert "| HIGH]\nHold SHIFT and press pad 7." in seen[0]

@@ -27,9 +27,25 @@ The last one should return passages. It uses no model and costs nothing.
 | "Anthropic rejected the key" (HTTP 401) | The key is wrong or was revoked | Replace it in `backend/.env` and restart. `search_manuals` keeps working meanwhile |
 | "out of credit" (402) or "rate limiting" (429) | The limit on whichever key was used | Top up, wait, or choose another provider |
 | An old answer after a manual changed | The answer cache has no expiry. A question at 0.92 similarity or above returns the stored answer | `delete from answer_cache;` in the SQL editor. It only holds copies of answers |
+| Every search gives 500 and the log says `chunks.pages does not exist` | The page number migration has not run | Run `backend/db/migrations/002_chunk_pages.sql` |
 | "I don't have documentation" for something the manual covers | No passage scored above 0.75, or duplicate manuals filled the six places | Look at `/retrieve` for that question. Remove duplicates, then rerun the eval before changing the floor |
 | An answer about the wrong device | The passages came from another manual | Name the device in the question, and check the titles in `/retrieve` |
 | The first question after a start is slow | The embedding model is loading | Wait. The container image already includes it |
+
+## Page numbers
+
+New uploads get them on their own. Manuals loaded before 2026-12-29 need two steps, in this order:
+
+1. Run `backend/db/migrations/002_chunk_pages.sql` in the SQL editor. **Do this before running the new code**: every search fails without the column.
+2. For each manual, take its id from `curl localhost:8000/sources`, then:
+
+```bash
+cd backend && python -m scripts.add_pages SOURCE_ID manual.pdf
+```
+
+It compares the PDF with what is stored and writes nothing. Add `--apply` to write. If the PDF does not match, use the exact file that was uploaded. Then clear old answers, which name no pages: `delete from answer_cache;`
+
+A passage shows the number printed on the page. Where none can be read, it says "PDF page 12" instead.
 
 ## Measure a change
 

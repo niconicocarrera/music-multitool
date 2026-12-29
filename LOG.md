@@ -1,5 +1,12 @@
 # Log
 
+## 2026-12-29
+
+- Passages now carry page numbers: the printed number to show, and the PDF page to open. In the SP-404SX file they differ by 2, and start again for each of its seven languages.
+- Chunk text is unchanged, so nothing is embedded or uploaded again. `backend/scripts/add_pages.py` adds pages to a loaded manual after checking the PDF against the stored chunks.
+- Checked offline on both real manuals against a second PDF reader. Not run on the live database: the migration and the script wait for Nico (steps in `RUNBOOK.md`).
+- A PDF with no text is now refused. Before, it was stored as one blank chunk.
+
 ## 2026-12-28
 
 - React 19, needed by ui-sdk. Today's app checked page by page without a backend.

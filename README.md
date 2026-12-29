@@ -59,6 +59,7 @@ backend/
   core/      rag.py (cache check, chunk search, generation, cache write)
              embeddings.py (fastembed singleton, warmed on startup)
              chunker.py, confidence.py
+  scripts/   add_pages.py (page numbers for a manual that is already loaded)
   db/        schema.sql (sources, chunks, answer_cache, sessions, messages)
              functions.sql (match_chunks, match_cache pgvector RPCs)
 frontend/src/
@@ -137,7 +138,7 @@ cd backend && pip install -r requirements-dev.txt && python -m pytest
 cd mcp     && pip install -r requirements-dev.txt && python -m pytest
 ```
 
-Covered: chunk size and overlap, confidence scoring, retrieval thresholds, the refusal and cache
+Covered: chunk size and overlap, page numbers, confidence scoring, retrieval thresholds, the refusal and cache
 paths, model choice and provider errors, and both MCP tools called through a real MCP client session.
 
 CI runs lint and these tests on every push and pull request to `main`, then builds the container and

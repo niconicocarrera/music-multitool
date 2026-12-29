@@ -153,6 +153,18 @@ async def test_search_returns_passages(backend):
     assert [request.url.path for request in seen] == ["/retrieve"]
 
 
+async def test_search_marks_the_printed_page(backend):
+    pages = [{"start": 0, "pdf_page": 49, "printed": 47}, {"start": 7, "pdf_page": 50, "printed": None}]
+    passage = {"source_id": "s1", "title": "SP-404SX Manual", "content": "Pad 10.\nPad 9.", "similarity": 0.8,
+               "pages": pages}
+    reply = {"confidence_score": 90, "low_confidence": False, "passages": [passage]}
+    backend(handler=lambda request: httpx.Response(200, json=reply))
+    async with Client(gear.server) as client:
+        result = await client.call_tool("search_manuals", {"question": "q"})
+    [found] = result.structured_content["passages"]
+    assert found["content"] == "[p. 47]\nPad 10.\n[PDF page 50]\nPad 9."
+
+
 async def test_search_with_no_passages_is_a_refusal(backend):
     reply = {"confidence_score": 0, "low_confidence": True, "passages": []}
     backend(handler=lambda request: httpx.Response(200, json=reply))
