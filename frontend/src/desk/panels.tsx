@@ -3,7 +3,7 @@ import type { Source } from '../types'
 import type { Answer, Kind, Page } from './ask'
 import { STARTERS } from './content'
 import { ModelPanel } from './ModelPanel'
-import { command, FROM, TO, type Job, type To } from './transcode'
+import { command, FROM, missing, TO, type Job, type To } from './transcode'
 
 // Markdown is only needed once a model has written something.
 const Written = lazy(() => import('./Written'))
@@ -186,11 +186,12 @@ export function TranscodePanel({ job, onJob }: { job: Job; onJob: (job: Job) => 
         </label>
       </form>
       <div>
-        <button type="button" className="btn" disabled={!job.from.length} aria-live="polite" onClick={copy}>
+        <button type="button" className="btn" disabled={!!missing(job)} aria-live="polite" onClick={copy}>
           {label}
         </button>
         <pre ref={output} tabIndex={0} aria-label="Command">{text}</pre>
-        <p className="where">{TO[job.to].note} Runs on your computer and needs ffmpeg.</p>
+        <p className="where">{TO[job.to].note} Runs in Terminal on a Mac or Linux and needs ffmpeg. Your originals stay as they are.</p>
+        <a href="https://dj-transcode.pages.dev" target="_blank" rel="noopener noreferrer">Windows and more formats</a>
       </div>
     </div>
   )

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { closest, linkPages, pagesOf, refused, route, tries } from '../src/desk/ask.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
-import { command, FIRST_JOB } from '../src/desk/transcode.ts'
+import { command, FIRST_JOB, missing } from '../src/desk/transcode.ts'
 
 const screens = [[900, 556], [1024, 724], [1366, 724], [2560, 1400], [900, 400]]
 
@@ -126,4 +126,9 @@ test('paths are quoted, so a folder name cannot run as code', () => {
   const text = command({ ...FIRST_JOB, src: "~/It's here", dest: '/tmp/$(whoami)' })
   assert.ok(text.includes(`SRC="$HOME"'/It'\\''s here'`))
   assert.ok(text.includes(`DEST='/tmp/$(whoami)'`))
+})
+
+test('a job with a gap gives a hint and no command', () => {
+  assert.equal(missing(FIRST_JOB), '')
+  for (const gap of [{ from: [] }, { src: ' ' }, { dest: '' }]) assert.match(command({ ...FIRST_JOB, ...gap }), /^# (Pick|Fill)/)
 })
