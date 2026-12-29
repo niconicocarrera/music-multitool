@@ -5,6 +5,8 @@
 > use, past plain RAG). v1 = window shell + Ask (this RAG) + DJ Transcode (`projects/dj-transcode/`);
 > marketplace designed, not built. Target roles: AI Product Designer, design engineer. Session-by-session
 > plan: `CAREER/proof-projects/music-multitool/BUILD-PROMPT.md`. The RAG described below becomes the Ask module.
+>
+> **Next, scoped 2026-12-29:** one wizard over every window, and a library you can add to. See [docs/SCOPE-WIZARD-LIBRARY.md](docs/SCOPE-WIZARD-LIBRARY.md).
 
 ## What It Is
 Standalone web app for music producers. Natural language gear integration Q&A, reduces forum rabbit holes, confusing manuals, and YouTube tutorials. RAG-based answer generation grounded strictly in uploaded source documents, with transparent confidence scoring.
