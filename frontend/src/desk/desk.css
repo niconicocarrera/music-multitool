@@ -37,6 +37,8 @@ kbd { font: 700 0.86em var(--font); border: 1.5px solid var(--ink); border-radiu
 main { height: calc(100% - 44px); }
 .desk { position: relative; height: 100%; overflow: hidden; }
 .window { display: flex; flex-direction: column; background: var(--paper); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--felt-dark); }
+/* The wizard is working with this one. */
+.window[data-helped] { box-shadow: 5px 5px 0 var(--spark); }
 .window[data-dragging] { box-shadow: 10px 10px 0 var(--felt-dark); }
 .bar { flex: none; display: flex; align-items: stretch; height: 34px; background: var(--idle); border-bottom: 2px solid var(--ink); }
 .desk .bar { cursor: grab; touch-action: none; user-select: none; }
@@ -66,6 +68,7 @@ main { height: calc(100% - 44px); }
 .ref { display: block; padding: 3px 0; border: 0; background: none; color: var(--link); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .ref[aria-current] { background: var(--spark); color: var(--ink); }
 .gap { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--mute); font-size: 13px; }
+.starters + .gap { border-top: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .btn { padding: 8px 14px; border: 2px solid var(--ink); background: var(--paper); }
 .btn:hover:enabled { background: var(--spark); }
@@ -114,7 +117,16 @@ pre { max-height: 220px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 .say input { flex: 1; min-width: 0; padding: 9px; border: 2px solid var(--ink); border-right: 0; border-radius: 0; background: var(--paper); font-size: 16px; }
 .say button { padding: 0 16px; border: 2px solid var(--ink); background: var(--ink); color: var(--paper); }
 @keyframes hum { 50% { transform: translateY(-4px); } }
-@media (prefers-reduced-motion: no-preference) { .zap { animation: hum 1.6s ease-in-out infinite; } }
+@keyframes think { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+.wizard-art { transform-origin: 50% 100%; }
+[data-mood="thinking"] .zap { fill: var(--live); }
+[data-mood="pointing"] .wizard-art { transform: rotate(6deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .wizard-art { transition: transform 0.25s; }
+  .zap { animation: hum 1.6s ease-in-out infinite; }
+  [data-mood="thinking"] .wizard-art { animation: think 0.9s ease-in-out infinite; }
+  [data-mood="thinking"] .zap { animation-duration: 0.45s; }
+}
 @media (prefers-reduced-motion: reduce) { .wizard.slides { transition: none; } }
 
 /* Phone: one window at a time, picked from tabs */

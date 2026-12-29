@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type Ref } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 
 /** Placeholder. Swap this for Nico's own drawing. */
 function WizardArt() {
@@ -12,13 +12,28 @@ function WizardArt() {
   )
 }
 
-type Props = { slides?: boolean; line: string; onSay: (text: string) => void; style?: CSSProperties; ref?: Ref<HTMLElement> }
+/** What the drawing can show. `pointing` means it is standing at the window it just used. */
+export type Mood = 'idle' | 'thinking' | 'pointing'
+
+type Props = { mood: Mood; slides?: boolean; line: string; onSay: (text: string) => void; style?: CSSProperties; ref?: Ref<HTMLElement> }
 
 /** The one input for everything. It follows simple rules, so visitors need no model key. */
-export function Wizard({ slides, line, onSay, style, ref }: Props) {
+export function Wizard({ mood, slides, line, onSay, style, ref }: Props) {
   const [text, setText] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const summon = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      e.preventDefault()
+      input.current?.focus()
+    }
+    addEventListener('keydown', summon)
+    return () => removeEventListener('keydown', summon)
+  }, [])
+
   return (
-    <aside className={slides ? 'wizard slides' : 'wizard'} aria-label="Voltage wizard" style={style} ref={ref}>
+    <aside className={slides ? 'wizard slides' : 'wizard'} data-mood={mood} aria-label="Voltage wizard" style={style} ref={ref}>
       <WizardArt />
       <div className="say">
         <p aria-live="polite">{line}</p>
@@ -28,7 +43,7 @@ export function Wizard({ slides, line, onSay, style, ref }: Props) {
           onSay(text.trim())
           setText('')
         }}>
-          <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Ask about your gear or a conversion" placeholder="Type a question or a job" autoComplete="off" />
+          <input ref={input} aria-keyshortcuts="Meta+K Control+K" value={text} onChange={(e) => setText(e.target.value)} aria-label="Ask about your gear or a conversion" placeholder="Type a question or a job" autoComplete="off" />
           <button>Go</button>
         </form>
       </div>

@@ -8,7 +8,7 @@ import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
 import { AskPanel, LibraryPanel, PagePanel, TranscodePanel, type AskView, type Library } from './panels'
 import { FIRST_JOB } from './transcode'
-import { Wizard } from './Wizard'
+import { Wizard, type Mood } from './Wizard'
 import './desk.css'
 
 const TITLES: Record<WindowId, string> = { ask: 'Ask', page: 'Manual page', convert: 'DJ Transcode', library: 'Library' }
@@ -20,7 +20,7 @@ const HELLO = 'What are you trying to connect?'
 const LINES: Record<Kind, string> = {
   answer: 'Found it. Tap a page number to see the line I used.',
   partial: 'Careful with this one. I only have half the answer.',
-  refusal: 'That one is outside my manuals.',
+  refusal: 'I came up empty on that one.',
   passages: 'Here is what the manuals say, word for word.',
   written: 'Your model wrote this. Tap a page number to check it.',
 }
@@ -99,6 +99,7 @@ export default function App() {
     const first = answer.steps[0]?.page ?? answer.written?.opens
     if (first) setCited(first)
     setLine(LINES[answer.kind])
+    setHelping('ask') // a slow answer calls the wizard back from another window
   }
 
   async function ask(q: string) {
@@ -135,6 +136,7 @@ export default function App() {
     setLine(HELLO)
   }
 
+  const mood: Mood = view.at === 'busy' && helping === 'ask' ? 'thinking' : line === HELLO ? 'idle' : 'pointing'
   const question = view.at === 'answer' ? view.answer.q : view.at === 'home' ? '' : view.q
 
   const panels: Record<WindowId, React.ReactNode> = {
@@ -173,7 +175,7 @@ export default function App() {
             </TabsPanel>
           ))}
         </main>
-        <Wizard line={line} onSay={ask} />
+        <Wizard mood={mood} line={line} onSay={ask} />
       </Tabs>
     )
   }
@@ -184,6 +186,7 @@ export default function App() {
       open={open}
       stack={stack}
       helping={helping}
+      mood={mood}
       line={line}
       onSay={ask}
       onRaise={raise}
@@ -202,6 +205,7 @@ type WindowsProps = {
   open: WindowId[]
   stack: WindowId[]
   helping: Helped
+  mood: Mood
   line: string
   onSay: (text: string) => void
   onRaise: (id: WindowId) => void
@@ -210,7 +214,7 @@ type WindowsProps = {
   onTidy: () => void
 }
 
-function Windows({ panels, open, stack, helping, line, onSay, onRaise, onShow, onHide, onTidy }: WindowsProps) {
+function Windows({ panels, open, stack, helping, mood, line, onSay, onRaise, onShow, onHide, onTidy }: WindowsProps) {
   const surface = useRef<HTMLDivElement>(null)
   const wizard = useRef<HTMLElement>(null)
   const dock = useRef<HTMLElement>(null)
@@ -265,6 +269,7 @@ function Windows({ panels, open, stack, helping, line, onSay, onRaise, onShow, o
               className={id === front ? 'window front' : 'window'}
               style={{ zIndex: stack.indexOf(id) + 1 }}
               aria-label={TITLES[id]}
+              data-helped={(id === helping && mood !== 'idle') || undefined}
               onPointerDownCapture={() => onRaise(id)}
               onFocusCapture={() => onRaise(id)}
             >
@@ -278,6 +283,7 @@ function Windows({ panels, open, stack, helping, line, onSay, onRaise, onShow, o
           ))}
           <Wizard
             ref={wizard}
+            mood={mood}
             // In place on load. It only slides once someone has done something.
             slides={line !== HELLO || moved !== null}
             line={line}
