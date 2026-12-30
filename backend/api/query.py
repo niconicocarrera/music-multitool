@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from supabase import Client
 from core import rag
 from core.llm import ModelError
@@ -9,13 +9,13 @@ router = APIRouter(tags=["query"])
 
 
 class RetrieveRequest(BaseModel):
-    question: str
+    question: str = Field(max_length=2000)
 
 
 class QueryRequest(BaseModel):
-    question: str
-    provider: str | None = None
-    model: str | None = None
+    question: str = Field(max_length=2000)
+    provider: str | None = Field(default=None, max_length=40)
+    model: str | None = Field(default=None, max_length=200)
 
 
 # Plain functions, so FastAPI runs them in a thread and one slow model does not block other callers.
