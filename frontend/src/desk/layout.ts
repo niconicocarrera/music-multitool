@@ -40,8 +40,14 @@ export function tidy(area: Area): Boxes {
   }, area)
 }
 
-/** The wizard slides under the window it is helping with, and never leaves the desk. */
-export const wizardSpot = (box: Box, wizard: Area, area: Area) => ({
-  x: clamp(box.x, 8, area.width - wizard.width - 8),
-  y: clamp(box.y + box.height + 12, 8, area.height - wizard.height - 12),
-})
+/**
+ * The wizard slides under the window it is helping with, and never leaves the desk. Where that would
+ * cover one of the `others`, it stands at the bottom instead, in the strip kept clear for it.
+ */
+export function wizardSpot(box: Box, wizard: Area, area: Area, others: Box[] = []) {
+  const x = clamp(box.x, 8, area.width - wizard.width - 8)
+  const bottom = area.height - wizard.height - 12
+  const y = clamp(box.y + box.height + 12, 8, bottom)
+  const covers = others.some((o) => x < o.x + o.width && o.x < x + wizard.width && y < o.y + o.height && o.y < y + wizard.height)
+  return { x, y: covers ? Math.max(8, bottom) : y }
+}

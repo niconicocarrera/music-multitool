@@ -25,6 +25,7 @@ MEMBER = [
     ("GET", re.compile(r"/auth/me")),
     ("GET", re.compile(r"/sources")),
     ("GET", re.compile(r"/sources/[^/]+/(pages|find)")),
+    ("GET", re.compile(r"/wizard")),
     ("POST", re.compile(r"/query")),
     ("POST", re.compile(r"/retrieve")),
 ]

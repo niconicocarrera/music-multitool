@@ -1,10 +1,11 @@
 import type { AddStep, ManualPage, Person, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
+import type { Row } from '../desk/rules'
 import { getModel } from './model'
 
 // In dev, Vite proxies /api to localhost:8000. In the container, backend/web.py serves both at one address.
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
-export async function askQuestion(question: string, signal?: AbortSignal): Promise<QueryResponse> {
+export async function askQuestion(question: string, manual?: string, signal?: AbortSignal): Promise<QueryResponse> {
   const own = getModel()
   const res = await call('/query', {
     method: 'POST',
@@ -12,7 +13,7 @@ export async function askQuestion(question: string, signal?: AbortSignal): Promi
       'Content-Type': 'application/json',
       ...(own?.key ? { 'X-Model-Key': own.key } : {}),
     },
-    body: JSON.stringify({ question, provider: own?.provider, model: own?.model }),
+    body: JSON.stringify({ question, manual, provider: own?.provider, model: own?.model }),
     signal,
   })
   if (!res.ok) throw await refusal(res)
@@ -117,12 +118,19 @@ export async function findWord(id: string, word: string, signal?: AbortSignal): 
   return ((await res.json()) as { pages: number[] }).pages
 }
 
+/** What the wizard can do, from the one list the server keeps. */
+export async function wizardActions(): Promise<Row[]> {
+  const res = await call('/wizard')
+  if (!res.ok) throw await refusal(res)
+  return ((await res.json()) as { actions: Row[] }).actions
+}
+
 /** Search only: the closest manual text. No model runs, so it costs nothing. */
-export async function searchManuals(question: string, signal?: AbortSignal): Promise<SearchResponse> {
+export async function searchManuals(question: string, manual?: string, signal?: AbortSignal): Promise<SearchResponse> {
   const res = await call('/retrieve', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, manual }),
     signal,
   })
   if (!res.ok) throw await refusal(res)

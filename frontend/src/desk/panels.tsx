@@ -1,8 +1,8 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { cutAt, nextMatch, previousMatch, type Answer, type Found, type Kind, type Page } from './ask'
+import type { Source } from '../types'
 import { Catch } from './Catch'
 import { STARTERS } from './content'
-import { ModelPanel } from './ModelPanel'
 import { command, FROM, missing, TO, type Job, type To } from './transcode'
 
 // Markdown is only needed once a model has written something.
@@ -33,8 +33,7 @@ function Waiting({ model }: { model: string }) {
 export type AskView =
   | { at: 'home' }
   | { at: 'busy'; q: string }
-  | { at: 'failed'; q: string; why: string }
-  | { at: 'model'; q: string }
+  | { at: 'failed'; q: string; why: string; only?: Source }
   | { at: 'answer'; answer: Answer }
 
 const STATUS: Record<Kind, string> = {
@@ -47,20 +46,35 @@ const STATUS: Record<Kind, string> = {
 
 type AskProps = {
   view: AskView
+  /** The one manual that questions are kept to. */
+  about: Source | null
   cited: Page
   /** The visitor's own model, if they connected one. */
   model: string
-  onAsk: (q: string) => void
+  /** Whether this person may add manuals. */
+  canAdd: boolean
+  onAsk: (q: string, only?: Source) => void
+  /** The same question, or the next one, to every manual. */
+  onEvery: () => void
   onCite: (page: Page) => void
   onHome: () => void
   onLibrary: () => void
+  /** Adds the manual for this gear, then asks the question again. */
+  onAdd: (gear: string, q: string) => void
   onModel: () => void
-  onModelDone: () => void
 }
 
-export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary, onModel, onModelDone }: AskProps) {
-  if (view.at === 'model') return <ModelPanel onDone={onModelDone} />
+export function AskPanel({ view, about, cited, model, canAdd, onAsk, onEvery, onCite, onHome, onLibrary, onAdd, onModel }: AskProps) {
+  const every = <button type="button" className="btn" onClick={onEvery}>Ask every manual</button>
   const connect = <button type="button" className="btn" onClick={onModel}>{model ? 'Change model' : 'Connect your own model'}</button>
+  if (view.at === 'home' && about) {
+    return (
+      <>
+        <p className="lead">Type your question below. I will look only in {about.title}.</p>
+        <div className="row">{every}</div>
+      </>
+    )
+  }
   if (view.at === 'home') {
     return (
       <>
@@ -81,7 +95,8 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
           ? <Waiting key={view.q} model={model} />
           : <p className="lead" role="alert">{view.why}</p>}
         <div className="row">
-          {view.at === 'failed' && <button type="button" className="btn" onClick={() => onAsk(view.q)}>Try again</button>}
+          {view.at === 'failed' && <button type="button" className="btn" onClick={() => onAsk(view.q, view.only)}>Try again</button>}
+          {view.at === 'failed' && view.only && every}
           {view.at === 'failed' && model && connect}
           <button type="button" className="btn" onClick={onHome}>All questions</button>
         </div>
@@ -118,8 +133,10 @@ export function AskPanel({ view, cited, model, onAsk, onCite, onHome, onLibrary,
           {answer.tries.map((q) => <li key={q}><button type="button" onClick={() => onAsk(q)}>{q}</button></li>)}
         </ul>
       )}
-      <p className="gap"><Keys text={answer.gap} /></p>
+      <p className="gap"><Keys text={answer.gap} />{!!answer.missing?.length && !canAdd && ' Only the owner can add manuals.'}</p>
       <div className="row">
+        {canAdd && answer.missing?.map((gear) => <button type="button" className="btn" key={gear} onClick={() => onAdd(gear, answer.q)}>Add the {gear} manual</button>)}
+        {answer.about && every}
         <button type="button" className="btn" onClick={onHome}>All questions</button>
         {(answer.kind === 'passages' || answer.written) && connect}
         {answer.kind === 'refusal' && <button type="button" className="btn" onClick={onLibrary}>See the library</button>}
@@ -136,6 +153,8 @@ type PageProps = {
   found: Found | null
   onFind: (source: string, word: string) => void
   onTurn: (source: string, to: { pdf?: number; printed?: number }) => void
+  /** Missing when the page is not from a loaded manual. */
+  onAbout?: () => void
   onBack?: () => void
 }
 
@@ -146,7 +165,7 @@ function matches({ word, pages }: Found, pdf: number) {
   return pages.length === 1 ? all : here < 0 ? `${all} This page is not one of them.` : `${all} This is number ${here + 1}.`
 }
 
-export function PagePanel({ page, note, found, onFind, onTurn, onBack }: PageProps) {
+export function PagePanel({ page, note, found, onFind, onTurn, onAbout, onBack }: PageProps) {
   const top = useRef<HTMLParagraphElement>(null)
   const mark = useRef<HTMLElement>(null)
   useEffect(() => { (mark.current ?? top.current)?.scrollIntoView({ block: 'nearest' }) }, [page, found])
@@ -212,7 +231,12 @@ export function PagePanel({ page, note, found, onFind, onTurn, onBack }: PagePro
       {page.link
         ? <a href={page.link.url} target="_blank" rel="noopener noreferrer">Get the full manual from {page.link.maker}</a>
         : <p className="gap">Text read from the PDF, so tables and diagrams can look scrambled.</p>}
-      {onBack && <div className="row"><button type="button" className="btn" onClick={onBack}>Back to Ask</button></div>}
+      {(onAbout || onBack) && (
+        <div className="row">
+          {onAbout && <button type="button" className="btn" onClick={onAbout}>Ask about this manual</button>}
+          {onBack && <button type="button" className="btn" onClick={onBack}>Back to Ask</button>}
+        </div>
+      )}
     </>
   )
 }

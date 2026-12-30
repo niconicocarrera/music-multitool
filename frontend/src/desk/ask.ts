@@ -7,12 +7,13 @@ export type Page = { id: string; title: string; label: string; heading?: string;
 /** Where a page sits in a loaded manual. `before` and `after` are null at the ends, and missing when not known yet. */
 export type Spot = { source: string; pdf: number; before?: number | null; after?: number | null }
 export type Step = { text: string; page: Page }
-export type Answer = { kind: Kind; q: string; lead: string; steps: Step[]; gap: string; tries?: string[]; written?: { by: string; text: string; pages: Page[]; opens?: Page } }
+/** `missing` is gear it names that has no manual. `about` is the one manual it was kept to. */
+export type Answer = { kind: Kind; q: string; lead: string; steps: Step[]; gap: string; tries?: string[]; missing?: string[]; about?: { id: string; title: string }; written?: { by: string; text: string; pages: Page[]; opens?: Page } }
 
-const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+export const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const tidy = (s: string) => s.split('\n').map((l) => l.replace(/(\.\s*){4,}/g, ' … ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
 
-const COMMON = new Set('a an and are as at be but by can do does for from how i if in into is it its me my not of on or so that the then there this to use using what when where which while who why will with you your set make get need want work source sources manual'.split(' '))
+export const COMMON = new Set('a an and are as at be but by can do does for from how i if in into is it its me my not of on or so that the then there this to use using what when where which while who why will with you your set make get need want work source sources manual'.split(' '))
 const wordsOf = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.replace(/(?<=\w{3})s$/, '')))
 
 /** The three neighbouring lines that share the most words with the question. Rare words count for more. */
@@ -146,23 +147,21 @@ export function linkPages(text: string, pages: Page[]): Piece[] {
 /** The model may refuse in its own words after the fixed sentence, with either apostrophe. */
 export const refused = (answer: string) => /^\W*i don['’]t have documentation for this/i.test(answer)
 
-const FORMATS = /\b(flac|mp3|wav|aiff|convert|transcode)s?\b|dj ?ready|usb stick/i
-const GEAR: [RegExp, string][] = [
+/** Gear people ask about by name, and what to call it. Gear that is not here still reaches the search. */
+export const GEAR: [RegExp, string][] = [
   [/beatstep/i, 'BeatStep Pro'], [/404(?!.{0,2}(mk|ii))/i, 'SP-404SX'], [/404.{0,2}(mk|ii)/i, 'SP-404MKII'], [/mavis/i, 'Moog Mavis'],
   [/minilogue/i, 'Minilogue XD'], [/\bnts-?1/i, 'NTS-1'], [/\brd-?6/i, 'RD-6'], [/\bsq-?1\b/i, 'SQ-1'], [/\bcz-?\d/i, 'CZ-3000'],
   [/digitakt/i, 'Digitakt'], [/volca/i, 'Volca'], [/ableton/i, 'Ableton Live'],
 ]
 
 /**
- * Where a question goes. Search always returns the nearest text it has, so a question that is only about
- * gear with no manual is refused here. Gear that is not in the list above still reaches the search.
+ * The named gear that has no manual. Search always returns the nearest text it has, so a question where
+ * that is `all` the gear it names must not be searched. An empty library may only mean it has not loaded.
  */
-export function route(q: string, titles: string[]): { to: 'convert' } | { to: 'search'; missing: string[] } | { to: 'refuse'; missing: string } {
-  const named = GEAR.filter(([re]) => re.test(q))
-  if (FORMATS.test(q) && !named.length) return { to: 'convert' }
+export function missingGear(q: string, titles: string[]): { missing: string[]; all: boolean } {
+  const named = titles.length ? GEAR.filter(([re]) => re.test(q)) : []
   const missing = named.filter(([re]) => !titles.some((t) => re.test(t)))
-  if (titles.length && missing.length && missing.length === named.length) return { to: 'refuse', missing: missing[0][1] }
-  return { to: 'search', missing: titles.length ? missing.map(([, name]) => name) : [] }
+  return { missing: missing.map(([, name]) => name), all: missing.length > 0 && missing.length === named.length }
 }
 
 /** The same question once per device in the library. None if it already names gear, since that would not help. */

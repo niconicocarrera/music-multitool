@@ -11,6 +11,7 @@ from api.sources import router as sources_router
 from api.admin import router as admin_router
 from api.sessions import router as sessions_router
 from api.auth import auth_router
+from api.wizard import router as wizard_router
 from core.auth import GoogleKeys, Limits, Members, load_settings
 from core.gate import Gate, LocalOnly
 
@@ -44,6 +45,7 @@ if not login:
 
 app.include_router(query_router)
 app.include_router(sources_router)
+app.include_router(wizard_router)
 
 # A server that is open to everyone does not serve uploads, admin and chat history at all.
 CAN_EDIT = os.environ.get("PUBLIC_MODE", "").lower() != "true"

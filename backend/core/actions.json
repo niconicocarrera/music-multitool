@@ -1,0 +1,56 @@
+[
+  {
+    "name": "ask_manuals",
+    "does": "answer a question about music gear from the manuals",
+    "button": "Ask a question",
+    "inputs": { "question": "text", "manual": "manual?" }
+  },
+  {
+    "name": "open_page",
+    "does": "open one page of a manual",
+    "inputs": { "manual": "manual", "page": "page" }
+  },
+  {
+    "name": "show_library",
+    "does": "show which manuals are loaded",
+    "button": "See the library",
+    "inputs": { "filter": "text?" }
+  },
+  {
+    "name": "add_manual",
+    "does": "add a new manual from a PDF",
+    "button": "Add a manual",
+    "inputs": { "name": "text?" }
+  },
+  {
+    "name": "remove_manual",
+    "does": "remove a manual from the library",
+    "inputs": { "manual": "manual" },
+    "only_if": ["remov*", "delet*", "eras*", "trash*", "drop*", "get rid of", "throw*", "take", "uninstall*"]
+  },
+  {
+    "name": "set_transcode",
+    "does": "convert music files to MP3 or AIFF for DJ decks",
+    "button": "Convert music files",
+    "inputs": { "from": ["flac", "wav", "aiff"], "to": ["mp3", "aiff"] },
+    "only_if": ["file*", "folder*", "song*", "track*", "tune*", "flac*", "wav*", "aif*", "mp3*", "320*", "format*", "convert*", "transcod*",
+                "cdj*", "rekordbox", "serato", "traktor", "engine dj", "usb"]
+  },
+  {
+    "name": "connect_model",
+    "does": "connect your own model",
+    "button": "Connect a model",
+    "inputs": {},
+    "by_rule_only": true
+  },
+  {
+    "name": "ask_back",
+    "does": "ask one short question when the message is unclear",
+    "inputs": { "question": "text" }
+  },
+  {
+    "name": "cannot",
+    "does": "say no to something none of the others can do",
+    "inputs": {}
+  }
+]

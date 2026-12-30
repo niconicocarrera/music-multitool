@@ -14,11 +14,13 @@ const says = (step: AddStep): Adding =>
     : { at: 'busy', text: 'Reading the pages.' }
 
 /** Kept outside the window, so closing it does not lose an upload. */
-export function useLibrary(onAdded: (title: string) => void) {
+export function useLibrary(onAdded: (title: string, id: string, list: Source[]) => void) {
   const [sources, setSources] = useState<Sources>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [form, setForm] = useState<{ file: File | null; title: string; maker: string } | null>(null)
   const [adding, setAdding] = useState<Adding>({ at: 'form' })
+  const [typed, setTyped] = useState('') // what the list is filtered by
+  const [asking, setAsking] = useState('') // the manual whose "Remove this?" question is open
   const upload = useRef<AbortController | null>(null)
 
   /** Loads the list. A list already on screen stays there while it refreshes. */
@@ -28,6 +30,7 @@ export function useLibrary(onAdded: (title: string) => void) {
     const [server, list] = await Promise.all([serverStatus(signal), listSources(signal).catch(() => null)])
     setCanEdit(!!server?.canEdit)
     setSources(Array.isArray(list) ? list : server ? 'failed' : 'off')
+    return list ?? []
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -38,15 +41,16 @@ export function useLibrary(onAdded: (title: string) => void) {
     let saving = false // from here on the server finishes, even if we stop listening
     try {
       const last = await addManual(form.file, form.title.trim(), form.maker.trim(), (step) => { saving = step.step === 'indexing' && step.done === step.of; setAdding(says(step)) }, mine.signal)
-      if (last.step === 'refused') return setAdding({ at: 'form', why: last.message, have: last.source_id ?? undefined })
+      if (last.step === 'refused') { void load(); return setAdding({ at: 'form', why: last.message, have: last.source_id ?? undefined }) }
       setForm(null)
       setAdding({ at: 'form' })
-      onAdded(form.title.trim())
+      const list = await load()
+      if (last.step === 'ready') onAdded(last.title, last.source_id, list)
     } catch (error) {
       setAdding({ at: 'form', why: mine.signal.aborted && !saving ? 'Stopped. Nothing was saved.' : reason(error, saving ? 'I lost touch while it was saving. Go back and check the list before you try again.' : 'The manual server stopped answering, so nothing was saved.') })
+      void load()
     } finally {
       upload.current = null
-      void load()
     }
   }
 
@@ -55,12 +59,12 @@ export function useLibrary(onAdded: (title: string) => void) {
     setSources((s) => (Array.isArray(s) ? s.filter((x) => x.id !== source.id) : s))
   }
 
-  return { sources, canEdit, form, setForm, adding, setAdding, load, add, remove, stop: () => upload.current?.abort() }
+  return { sources, canEdit, form, setForm, adding, setAdding, typed, setTyped, asking, setAsking, load, add, remove, stop: () => upload.current?.abort() }
 }
 
 type Shelf = ReturnType<typeof useLibrary>
 
-export function LibraryPanel({ shelf, onOpen, onRemoved, account }: { shelf: Shelf; onOpen: (id: string) => void; onRemoved: (source: Source) => void; account?: React.ReactNode }) {
+export function LibraryPanel({ shelf, onOpen, onAbout, onRemoved, account }: { shelf: Shelf; onOpen: (id: string) => void; onAbout: (source: Source) => void; onRemoved: (source: Source) => void; account?: React.ReactNode }) {
   const { sources, canEdit, form, setForm, adding, setAdding } = shelf
   const root = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState(false)
@@ -93,15 +97,14 @@ export function LibraryPanel({ shelf, onOpen, onRemoved, account }: { shelf: She
           </>
         )
         : form ? <AddForm shelf={shelf} choose={choose} onOpen={onOpen} />
-        : <List shelf={shelf} sources={sources} onOpen={onOpen} onRemoved={(source) => { root.current?.focus({ preventScroll: true }); onRemoved(source) }} />}
+        : <List shelf={shelf} sources={sources} onOpen={onOpen} onAbout={onAbout} onRemoved={(source) => { root.current?.focus({ preventScroll: true }); onRemoved(source) }} />}
       {account}
     </div>
   )
 }
 
-function List({ shelf, sources, onOpen, onRemoved }: { shelf: Shelf; sources: Source[]; onOpen: (id: string) => void; onRemoved: (source: Source) => void }) {
-  const [typed, setTyped] = useState('')
-  const [asking, setAsking] = useState('') // the manual whose "Remove this?" question is open
+function List({ shelf, sources, onOpen, onAbout, onRemoved }: { shelf: Shelf; sources: Source[]; onOpen: (id: string) => void; onAbout: (source: Source) => void; onRemoved: (source: Source) => void }) {
+  const { typed, setTyped, asking, setAsking } = shelf
   const [note, setNote] = useState('')
   const shown = filterSources(sources, typed)
 
@@ -133,6 +136,7 @@ function List({ shelf, sources, onOpen, onRemoved }: { shelf: Shelf; sources: So
                 : <b>{s.title}</b>}
               <span>{s.gear_tags?.join(', ') || (s.source_type === 'pdf' ? 'Manual' : 'Web page or notes')}</span>
             </div>
+            {asking !== s.id && <button type="button" className="btn small" aria-label={`Ask about ${s.title}`} onClick={() => onAbout(s)}>Ask about this one</button>}
             {shelf.canEdit && asking !== s.id && (
               <button type="button" className="btn small" aria-label={`Remove ${s.title}`} onClick={() => { setNote(''); setAsking(s.id) }}>Remove</button>
             )}

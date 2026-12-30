@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { cutAt, nextMatch, previousMatch, closest, linkPages, pagesOf, reason, refused, route, tries, filterSources, nameOf, uses, wholePage } from '../src/desk/ask.ts'
+import { cutAt, nextMatch, previousMatch, closest, linkPages, pagesOf, reason, refused, missingGear, tries, filterSources, nameOf, uses, wholePage } from '../src/desk/ask.ts'
 import type { Answer } from '../src/desk/ask.ts'
 import type { Source } from '../src/types/index.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
+import { decide, formats, keepTo, type Action, type Row } from '../src/desk/rules.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
-import { command, FIRST_JOB, missing } from '../src/desk/transcode.ts'
+import { command, FIRST_JOB, FROM, missing, TO } from '../src/desk/transcode.ts'
 
 const screens = [[900, 556], [1024, 724], [1366, 724], [2560, 1400], [900, 400]]
 
@@ -34,6 +36,8 @@ test('a window left off screen comes back', () => {
 test('the wizard stays on the desk', () => {
   const spot = wizardSpot({ x: 900, y: 500, width: 300, height: 200 }, { width: 460, height: 100 }, { width: 1200, height: 700 })
   assert.deepEqual(spot, { x: 732, y: 588 })
+  const under = [{ x: 0, y: 300, width: 900, height: 250 }]
+  assert.deepEqual(wizardSpot({ x: 20, y: 20, width: 400, height: 250 }, { width: 460, height: 100 }, { width: 1200, height: 700 }, under), { x: 20, y: 588 }, 'it does not cover another window')
 })
 
 test('starter questions match however they are typed, and quote their page', () => {
@@ -43,17 +47,99 @@ test('starter questions match however they are typed, and quote their page', () 
 
 const TITLES = ['SP-404SX Manual', 'BeatStepPro Manual']
 
-test('questions go to the right place', () => {
-  const to = (q: string, titles = TITLES) => route(q, titles).to
-  assert.equal(to('make mp3s'), 'convert')
-  assert.equal(to('how do I convert flac to aiff'), 'convert')
-  assert.equal(to('How do I import WAV files into the SP-404SX?'), 'search')
-  assert.equal(to('change midi channel'), 'search')
-  assert.equal(to('Volca sync'), 'refuse')
-  assert.equal(to('How do I resample on the SP-404MKII?'), 'refuse')
-  assert.equal(to('Volca sync', [...TITLES, 'Korg Volca Beats']), 'search')
-  assert.equal(to('Can the BeatStep Pro play my Volca?'), 'search', 'half covered is still worth a search')
-  assert.equal(to('Volca sync', []), 'search', 'library not loaded: let the backend decide')
+test('a question only about gear with no manual is not searched', () => {
+  const none = (q: string, titles = TITLES) => missingGear(q, titles).all
+  assert.ok(!none('change midi channel'))
+  assert.ok(none('Volca sync'))
+  assert.ok(none('How do I resample on the SP-404MKII?'))
+  assert.ok(!none('Volca sync', [...TITLES, 'Korg Volca Beats']))
+  assert.ok(!none('Can the BeatStep Pro play my Volca?'), 'half covered is still worth a search')
+  assert.ok(!none('Volca sync', []), 'library not loaded: let the backend decide')
+})
+
+const shelf = [
+  { id: 'sp', title: 'SP-404SX Manual', gear_tags: ['Roland'], source_type: 'pdf' },
+  { id: 'bsp', title: 'BeatStepPro Manual', gear_tags: ['Arturia'], source_type: 'pdf' },
+] as Source[]
+const hears = (message: string, now = { manuals: shelf, open: { source: 'sp' } as { source: string } | undefined }) => decide(message, now)
+
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const LIST: Row[] = read('../../backend/core/actions.json')
+
+test('the rules and the one list of actions agree', () => {
+  const known: Record<Action['action'], string[]> = {
+    ask_manuals: ['question', 'manual'], open_page: ['manual', 'page'], show_library: ['filter'], add_manual: ['name'], remove_manual: ['manual'],
+    set_transcode: ['from', 'to'], connect_model: [], ask_back: ['question'], cannot: [],
+  }
+  assert.deepEqual(Object.fromEntries(LIST.map((a) => [a.name, Object.keys(a.inputs)])), known)
+  const { from, to } = LIST.find((a) => a.name === 'set_transcode')!.inputs
+  assert.deepEqual([from, to], [FROM, Object.keys(TO)], 'only formats the form has')
+})
+
+test('a rule never picks another action than the phrase asks for', () => {
+  const picked = (read('../../eval/wizard-phrases.json') as { say: string; action: string }[]).map((p) => ({ ...p, got: hears(p.say) }))
+  // This one names gear with no manual, so it goes to Ask, which offers to add it.
+  const wrong = picked.filter((p) => p.got && p.got.action !== p.action && p.say !== 'I have the minilogue pdf, where does it go')
+  assert.deepEqual(wrong, [])
+  assert.ok(picked.filter((p) => p.got).length >= 40, 'and they cover more than half without a model')
+})
+
+test('questions about gear are left alone, whatever words they use', () => {
+  for (const q of [
+    'How do I remove a sample on the 404?', 'delete a pattern in the beatstep manual', 'how do I delete a sample', 'drop the tempo', 'delete track 3', 'take the sample out',
+    'what does page 47 say about sync', 'open the project page', 'how do I add a pattern according to the manual', 'add a kick to the pattern', 'how do I load a sample',
+    'how do I convert midi to cv', 'what WAV format does it import', 'How do I import WAV files into the SP-404SX?', 'what is a wav', 'make a new song', 'how do I use the usb port',
+    'use the model knob', 'how do I change the model of the synth engine', 'how do I sync', 'turn the volume down',
+  ]) assert.equal(hears(q), null, q)
+})
+
+test('a page opens only by a number that was typed, or by next and previous', () => {
+  assert.deepEqual(hears('Open page 47 of the 404 manual.'), { action: 'open_page', manual: 'sp', page: 47 })
+  assert.deepEqual(hears('beatstep pdf page 12'), { action: 'open_page', manual: 'bsp', page: 12, pdf: true })
+  assert.deepEqual(hears('go to page 31'), { action: 'open_page', manual: 'sp', page: 31 }, 'the open manual')
+  assert.deepEqual(hears('next page please'), { action: 'open_page', manual: 'sp', page: 'next' })
+  assert.equal(hears('next', { manuals: shelf, open: undefined })?.action, 'ask_back')
+  assert.equal(hears('go to page 31', { manuals: shelf, open: undefined })?.action, 'ask_back', 'two manuals fit')
+  assert.equal(hears('go to page 31', { manuals: [], open: undefined }), null, 'Ask says why there is nothing to open')
+  assert.deepEqual(hears('go to page 31', { manuals: shelf.slice(1), open: undefined }), { action: 'open_page', manual: 'bsp', page: 31 })
+})
+
+test('removing needs the word, and exactly one manual', () => {
+  assert.deepEqual(hears('please delete the beatstep manual'), { action: 'remove_manual', manual: 'bsp' })
+  assert.deepEqual(hears('take the 404 manual out'), { action: 'remove_manual', manual: 'sp' })
+  assert.deepEqual(hears('remove the roland from my library'), { action: 'remove_manual', manual: 'sp' })
+  assert.deepEqual(hears('delete the mavis manual'), { action: 'show_library', filter: 'mavis' })
+  assert.deepEqual(hears('remove a manual'), { action: 'show_library' })
+  const two = { manuals: [...shelf, { ...shelf[0], id: 'mk2', title: 'SP-404MKII Manual' }], open: undefined }
+  assert.equal(hears('delete the 404 manual', two)?.action, 'ask_back')
+})
+
+test('a manual to add keeps its name', () => {
+  assert.deepEqual(hears('I want to upload the moog mavis manual'), { action: 'add_manual', name: 'Moog Mavis Manual' })
+  assert.deepEqual(hears("here's a pdf for my nts-1"), { action: 'add_manual', name: 'NTS-1 Manual' })
+  assert.deepEqual(hears('add a manual'), { action: 'add_manual' })
+})
+
+test('a convert job fills in the formats that were named, and only those the form has', () => {
+  const job = (q: string) => { const a = hears(q); return a?.action === 'set_transcode' ? [a.from ?? null, a.to ?? null] : a?.action }
+  assert.deepEqual(job('make mp3s'), [null, 'mp3'])
+  assert.deepEqual(job('how do I convert flac to aiff'), [['flac'], 'aiff'])
+  assert.deepEqual(job('make aiffs out of my wav folder'), [['wav'], 'aiff'])
+  assert.deepEqual(job('flac and wav to mp3'), [['flac', 'wav'], 'mp3'])
+  assert.deepEqual(job('aif to 320'), [['aiff'], 'mp3'])
+  assert.deepEqual(job('convert my flacs'), [['flac'], null])
+  assert.equal(job('convert flac to wav'), 'ask_back')
+  assert.equal(job('mp3 to aiff'), 'ask_back')
+  assert.equal(formats(['flac', 'wav'], 'mp3'), 'FLAC and WAV to MP3 320')
+})
+
+test('a question stays with the chosen manual until it names other gear', () => {
+  const [sp, bsp] = shelf
+  assert.equal(keepTo('how do I sync', sp), sp)
+  assert.equal(keepTo('how do I sync the 404', sp), sp)
+  assert.equal(keepTo('how do I sync the beatstep', sp), null)
+  assert.equal(keepTo('can the 404 follow the beatstep', bsp), bsp)
+  assert.equal(keepTo('how do I sync', null), null)
 })
 
 const sp = {
@@ -114,8 +200,8 @@ test('an empty result offers the question again with each device named', () => {
 })
 
 test('a question about two devices names the one with no manual', () => {
-  assert.deepEqual(route('Is the BeatStep Pro gate safe for the Mavis at 5 volts?', TITLES), { to: 'search', missing: ['Moog Mavis'] })
-  assert.deepEqual(route('SP-404SX to BeatStep Pro', TITLES), { to: 'search', missing: [] })
+  assert.deepEqual(missingGear('Is the BeatStep Pro gate safe for the Mavis at 5 volts?', TITLES), { missing: ['Moog Mavis'], all: false })
+  assert.deepEqual(missingGear('SP-404SX to BeatStep Pro', TITLES), { missing: [], all: false })
 })
 
 test('both spellings of the refusal are recognised', () => {

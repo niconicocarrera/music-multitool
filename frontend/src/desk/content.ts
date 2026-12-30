@@ -51,7 +51,7 @@ export const STARTERS: Answer[] = [
   { q: 'Is the BeatStep Pro gate safe for my Moog Mavis?', kind: 'partial',
     lead: 'I can only answer half. The BeatStep Pro sends 12 volts. What the Mavis accepts is not in my library.',
     steps: [{ text: 'BeatStep Pro gate outputs are 12 volts, in both V-trigger and S-trigger modes.', page: page('gate') }],
-    gap: 'No Mavis manual here. Look up its gate input limit before you patch this.' },
+    missing: ['Moog Mavis'], gap: 'No Mavis manual here. Look up its gate input limit before you patch this.' },
   { q: 'How do I change the BPM of a sample on the SP-404SX?', kind: 'answer',
     lead: 'Use the [TIME/BPM] button and the second control knob.',
     steps: [
@@ -61,7 +61,7 @@ export const STARTERS: Answer[] = [
     ],
     gap: 'Leave [CTRL 1] alone while you do this. It stretches the sample.' },
   { q: 'How do I save a program on the Minilogue XD?', kind: 'refusal',
-    lead: 'I do not have the Minilogue XD manual, so I will not guess.', steps: [],
+    lead: 'I do not have the Minilogue XD manual, so I will not guess.', steps: [], missing: ['Minilogue XD'],
     gap: 'Try a question about the BeatStep Pro or the SP-404SX.' },
 ]
 

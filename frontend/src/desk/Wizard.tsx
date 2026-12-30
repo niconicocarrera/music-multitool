@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
+import type { Row } from './rules'
 
 /** Placeholder. Swap this for Nico's own drawing. */
 function WizardArt() {
@@ -15,10 +16,23 @@ function WizardArt() {
 /** What the drawing can show. `pointing` means it is standing at the window it just used. */
 export type Mood = 'idle' | 'thinking' | 'pointing'
 
-type Props = { mood: Mood; slides?: boolean; line: string; onSay: (text: string) => void; style?: CSSProperties; ref?: Ref<HTMLElement> }
+export type WizardProps = {
+  mood: Mood
+  line: string
+  /** The visitor's own model, if they connected one. */
+  model: string
+  /** Actions to offer as buttons, when the wizard needs to say what it can do. */
+  offers: Row[]
+  onOffer: (name: Row['name']) => void
+  onSay: (text: string) => void
+  onModel: () => void
+}
+type Props = WizardProps & { slides?: boolean; style?: CSSProperties; ref?: Ref<HTMLElement> }
+
+export const wizardInput = () => document.querySelector<HTMLInputElement>('.wizard input')
 
 /** The one input for everything. It follows simple rules, so visitors need no model key. */
-export function Wizard({ mood, slides, line, onSay, style, ref }: Props) {
+export function Wizard({ mood, slides, line, model, offers, onOffer, onSay, onModel, style, ref }: Props) {
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
@@ -36,7 +50,15 @@ export function Wizard({ mood, slides, line, onSay, style, ref }: Props) {
     <aside className={slides ? 'wizard slides' : 'wizard'} data-mood={mood} aria-label="Voltage wizard" style={style} ref={ref}>
       <WizardArt />
       <div className="say">
-        <p aria-live="polite">{line}</p>
+        <div className="line">
+          <p aria-live="polite">{line}</p>
+          <button type="button" onClick={onModel} title={model ? `Model: ${model}` : 'No model is connected'}>Model</button>
+        </div>
+        {offers.length > 0 && (
+          <div className="offers">
+            {offers.map((a) => <button key={a.name} type="button" className="btn small" onClick={() => onOffer(a.name)}>{a.button}</button>)}
+          </div>
+        )}
         <form onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
