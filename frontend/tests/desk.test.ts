@@ -5,7 +5,7 @@ import { cutAt, nextMatch, previousMatch, closest, linkPages, pagesOf, reason, r
 import type { Answer } from '../src/desk/ask.ts'
 import type { Source } from '../src/types/index.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
-import { decide, formats, keepTo, type Action, type Row } from '../src/desk/rules.ts'
+import { decide, formats, keepAsked, keepTo, type Action, type Row } from '../src/desk/rules.ts'
 import { fit, MIN, tidy, WINDOWS, wizardSpot } from '../src/desk/layout.ts'
 import { command, FIRST_JOB, FROM, missing, TO } from '../src/desk/transcode.ts'
 
@@ -254,4 +254,14 @@ test('a word is marked wherever it is on the page, and nothing typed acts as a p
 
 test('looking for the next match goes round', () => {
   assert.deepEqual([nextMatch([3, 7], 3), nextMatch([3, 7], 7), previousMatch([3, 7], 7), previousMatch([3, 7], 3), nextMatch([], 3)], [7, 3, 3, 7, undefined])
+})
+
+test('a model may reword a question, but not lose what the person asked for', () => {
+  const pick = { action: 'ask_manuals', question: 'how to sync', manual: 'sp' } as const
+  const shelf = [{ id: 'sp', title: 'SP-404SX Manual' }, { id: 'bsp', title: 'BeatStep Pro Manual' }] as Source[]
+  assert.deepEqual(keepAsked(pick, 'sync?', shelf, null), pick)
+  assert.deepEqual(keepAsked(pick, 'sync?', shelf, shelf[1]), { ...pick, manual: 'bsp' }, 'the chosen manual stays')
+  const both = 'sync the Mavis to the 404'
+  assert.deepEqual(keepAsked(pick, both, shelf, null), { ...pick, question: both, manual: undefined }, 'so Ask can say there is no Mavis manual')
+  assert.deepEqual(keepAsked({ action: 'cannot' }, both, shelf, null), { action: 'cannot' })
 })

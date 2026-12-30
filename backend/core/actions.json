@@ -26,7 +26,7 @@
     "name": "remove_manual",
     "does": "remove a manual from the library",
     "inputs": { "manual": "manual" },
-    "only_if": ["remov*", "delet*", "eras*", "trash*", "drop*", "get rid of", "throw*", "take", "uninstall*"]
+    "only_if": ["remov*", "delet*", "eras*", "trash*", "drop*", "get rid of", "throw*", "take out", "uninstall*"]
   },
   {
     "name": "set_transcode",

@@ -141,5 +141,12 @@ export const keepTo = (question: string, about: Source | null): Source | null =>
   return about && named.length && !named.some(([re]) => re.test(about.title)) && !squash(question).includes(squash(bare(about.title))) ? null : about
 }
 
+/** A model may reword a question, but it may not lose gear that has no manual, or the manual the person chose. */
+export function keepAsked(act: Action, message: string, manuals: Source[], only: Source | null): Action {
+  if (act.action !== 'ask_manuals') return act
+  const missing = missingGear(message, manuals.map((s) => s.title)).missing.length > 0
+  return { action: 'ask_manuals', question: missing ? message : act.question, manual: only?.id ?? (missing ? undefined : act.manual) }
+}
+
 /** "FLAC and WAV to MP3 320" */
 export const formats = (from: From[], to: To) => `${from.map((f) => f.toUpperCase()).join(' and ') || 'nothing yet'} to ${TO[to].label}`

@@ -14,6 +14,7 @@ import httpx
 SERVER_MODEL = "claude-sonnet-4-6"
 MAX_TOKENS = 1500
 TIMEOUT_SECONDS = 60.0
+PICK_SECONDS = 20.0  # picking an action has to feel quick, and a search is a fine answer when it is not
 
 # Providers with an OpenAI-compatible chat endpoint. Addresses are fixed here and never taken from
 # a request, so a caller cannot point the server at an internal host.
@@ -60,11 +61,12 @@ def choose(provider: str | None, model: str | None, api_key: str | None) -> Mode
     return ModelChoice(provider, model, api_key or "")
 
 
-def complete(choice: ModelChoice, system: str, user: str) -> str:
+def complete(choice: ModelChoice, system: str, user: str, schema: dict | None = None) -> str:
+    """With a schema the reply should be one JSON object. Check it either way: not every model keeps to it."""
     if choice.provider == "anthropic":
-        text = _anthropic(choice, system, user)
+        text = _anthropic(choice, system, user, schema)
     else:
-        text = _openai_compatible(choice, system, user)
+        text = _openai_compatible(choice, system, user, schema)
     if not text or not text.strip():
         raise ModelError(502, f"{NAMES[choice.provider]} returned an empty answer.")
     return text
@@ -84,14 +86,20 @@ def _status_error(provider: str, status: int) -> ModelError:
     return ModelError(502, f"{name} failed with HTTP {status}.")
 
 
-def _anthropic(choice: ModelChoice, system: str, user: str) -> str:
+def _anthropic(choice: ModelChoice, system: str, user: str, schema: dict | None = None) -> str:
     client = anthropic.Anthropic(api_key=choice.api_key, timeout=TIMEOUT_SECONDS)
+    # Current Claude models refuse a temperature, so it is only sent to the others. This version of the
+    # library does not know output_config yet, so it goes in as it is.
+    extra = {"extra_body": {"output_config": {"format": {"type": "json_schema", "schema": schema}}}} if schema else {}
+    if schema:
+        client = client.with_options(timeout=PICK_SECONDS, max_retries=0)
     try:
         message = client.messages.create(
             model=choice.model,
             max_tokens=MAX_TOKENS,
             system=system,
             messages=[{"role": "user", "content": user}],
+            **extra,
         )
     except anthropic.APIStatusError as error:
         raise _status_error("anthropic", error.status_code) from None
@@ -100,7 +108,7 @@ def _anthropic(choice: ModelChoice, system: str, user: str) -> str:
     return "".join(block.text for block in message.content if block.type == "text")
 
 
-def _openai_compatible(choice: ModelChoice, system: str, user: str) -> str:
+def _openai_compatible(choice: ModelChoice, system: str, user: str, schema: dict | None = None) -> str:
     if choice.provider == "ollama":
         base_url = os.environ["OLLAMA_BASE_URL"].rstrip("/") + "/v1"
     else:
@@ -110,11 +118,12 @@ def _openai_compatible(choice: ModelChoice, system: str, user: str) -> str:
         response = httpx.post(
             f"{base_url}/chat/completions",
             headers=headers,
-            timeout=TIMEOUT_SECONDS,
+            timeout=PICK_SECONDS if schema else TIMEOUT_SECONDS,
             json={
                 "model": choice.model,
                 "max_tokens": MAX_TOKENS,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                **({"temperature": 0, "response_format": {"type": "json_object"}} if schema else {}),
             },
         )
         response.raise_for_status()

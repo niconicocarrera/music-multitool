@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { askQuestion, findWord, readManual, searchManuals, wizardActions } from '../lib/api'
+import { askQuestion, findWord, pickAction, readManual, searchManuals, wizardActions } from '../lib/api'
 import { getModel, isReturningFromOpenRouter } from '../lib/model'
 import type { Source } from '../types'
 import { closest, filterSources, linkPages, missingGear, nextMatch, pagesOf, reason, refused, tries, uses, wholePage, type Answer, type Found, type Kind, type Page } from './ask'
@@ -11,7 +11,7 @@ import { LibraryPanel, useLibrary } from './Library'
 import { ModelPanel } from './ModelPanel'
 import { AskPanel, PagePanel, TranscodePanel, type AskView } from './panels'
 import { FIRST_JOB } from './transcode'
-import { decide, formats, keepTo, type Action, type Row } from './rules'
+import { decide, formats, keepAsked, keepTo, type Action, type Row } from './rules'
 import { Wizard, wizardInput, type Mood, type WizardProps } from './Wizard'
 import './desk.css'
 
@@ -19,6 +19,7 @@ const TITLES: Record<WindowId, string> = { ask: 'Ask', page: 'Manual page', conv
 const SHORT: Record<WindowId, string> = { ask: 'Ask', page: 'Manual', convert: 'Transcode', library: 'Library' }
 
 const HELLO = 'What are you trying to connect?'
+const PICKING = 'Let me think about that.'
 const LINES: Record<Kind, string> = {
   answer: 'Found it. Tap a page number to see the line I used.',
   partial: 'Careful with this one. I only have half the answer.',
@@ -31,6 +32,7 @@ const OWNER_ONLY = 'Only the owner can add or remove manuals.'
 const SILENT = 'The manuals are not answering right now. The starter questions still work.'
 // Long enough for a server that is waking up, and for a slow model. After that the visitor can try again.
 const searching = () => AbortSignal.timeout(30_000)
+const picking = () => AbortSignal.timeout(25_000)
 const writing = () => AbortSignal.timeout(120_000)
 const refusal = (q: string, lead: string): Answer => ({ kind: 'refusal', q, lead, steps: [], gap: 'The library lists everything I can answer from.' })
 
@@ -92,6 +94,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
   const [line, setLine] = useState(HELLO)
   const [offers, setOffers] = useState(false) // the wizard shows a button for each thing it can do
   const [actions, setActions] = useState<Row[]>([])
+  const [modelPicks, setModelPicks] = useState(false) // the server lets the visitor's model pick an action
   const [open, setOpen] = useState<WindowId[]>(WINDOWS)
   // Back to front. The last one is on top, and is the tab a phone shows.
   const [stack, setStack] = useState<WindowId[]>(['library', 'convert', 'page', 'ask'])
@@ -127,7 +130,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
   // The list of actions comes from the server, so ask again once the server has answered.
   const listed = Array.isArray(library)
   useEffect(() => {
-    if (listed && !actions.length) wizardActions().then(setActions, () => {}) // without it, only the buttons are missing
+    if (listed && !actions.length) wizardActions().then((all) => { setActions(all.actions); setModelPicks(all.model_step) }, () => {}) // without it, only the buttons are missing
   }, [listed, actions.length])
 
   // The question that waits for a manual to be added.
@@ -311,10 +314,31 @@ export default function App({ account }: { account?: React.ReactNode }) {
     if (name === 'show_library' || name === 'add_manual' || name === 'set_transcode' || name === 'connect_model') void run({ action: name })
   }
 
-  /** Every message goes here: the rules first, and a search when no rule is sure. */
-  function hear(message: string) {
+  // A model takes a moment, and by then the windows may have changed.
+  const latest = useRef(run)
+  latest.current = run
+
+  /** Every message goes here: the rules first, then the visitor's model if there is one, and else a search. */
+  async function hear(message: string) {
     const only = keepTo(message, about)
-    void run((!only && starter(message) ? null : decide(message, { manuals, open: cited.at })) ?? { action: 'ask_manuals', question: message, manual: only?.id })
+    const known = !only && starter(message)
+    const search: Action = { action: 'ask_manuals', question: message, manual: only?.id }
+    const sure = known ? search : decide(message, { manuals, open: cited.at })
+    const own = getModel()
+    if (sure || !own || !modelPicks || !manuals.length) return run(sure ?? search)
+    const mine = ++turn.current
+    say(PICKING)
+    const screen = {
+      front: SHORT[front],
+      last_question: view.at === 'answer' ? view.answer.q : view.at === 'failed' ? view.q : undefined,
+      open_manual: cited.at?.source,
+      open_page: cited.at && cited.label,
+      transcode_from: job.from,
+      transcode_to: job.to,
+    }
+    // Whatever goes wrong here, a search still helps. If the key is the problem, Ask says so.
+    const picked = await pickAction(message, screen, own, picking()).catch(() => search)
+    if (mine === turn.current) return latest.current(keepAsked(picked, message, manuals, only))
   }
 
   function askAbout(manual: Source | null) {
@@ -342,7 +366,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
     if (view.at === 'answer' && (view.answer.kind === 'passages' || view.answer.written)) void ask(view.answer.q, manuals.find((s) => s.id === view.answer.about?.id))
   }
 
-  const mood: Mood = view.at === 'busy' && helping === 'ask' ? 'thinking' : line === HELLO ? 'idle' : 'pointing'
+  const mood: Mood = line === PICKING || view.at === 'busy' && helping === 'ask' ? 'thinking' : line === HELLO ? 'idle' : 'pointing'
   const here = manuals.find((s) => s.id === cited.at?.source)
 
   const panels: Record<WindowId, React.ReactNode> = {
@@ -382,7 +406,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
     mood, line, model,
     offers: offers ? actions.filter((a) => a.button && (a.name !== 'add_manual' || shelf.canEdit)) : [],
     onOffer: start,
-    onSay: hear,
+    onSay: (message: string) => void hear(message),
     onModel: () => void run({ action: 'connect_model' }),
   }
   const settings = choosing && <ModelPanel onDone={modelDone} />

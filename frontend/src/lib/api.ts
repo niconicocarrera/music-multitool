@@ -1,6 +1,6 @@
 import type { AddStep, ManualPage, Person, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
-import type { Row } from '../desk/rules'
-import { getModel } from './model'
+import type { Action, Row } from '../desk/rules'
+import { getModel, type ModelSettings } from './model'
 
 // In dev, Vite proxies /api to localhost:8000. In the container, backend/web.py serves both at one address.
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
@@ -119,10 +119,25 @@ export async function findWord(id: string, word: string, signal?: AbortSignal): 
 }
 
 /** What the wizard can do, from the one list the server keeps. */
-export async function wizardActions(): Promise<Row[]> {
+export async function wizardActions(): Promise<{ actions: Row[]; model_step: boolean }> {
   const res = await call('/wizard')
   if (!res.ok) throw await refusal(res)
-  return ((await res.json()) as { actions: Row[] }).actions
+  return res.json()
+}
+
+/** What is on screen, for the model that picks an action. */
+export type Screen = { front: string; last_question?: string; open_manual?: string; open_page?: string; transcode_from: string[]; transcode_to: string }
+
+/** The visitor's own model picks one action. The server checks it before it comes back. */
+export async function pickAction(message: string, screen: Screen, own: ModelSettings, signal: AbortSignal): Promise<Action> {
+  const res = await call('/wizard/pick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(own.key ? { 'X-Model-Key': own.key } : {}) },
+    body: JSON.stringify({ message, ...screen, provider: own.provider, model: own.model }),
+    signal,
+  })
+  if (!res.ok) throw await refusal(res)
+  return res.json()
 }
 
 /** Search only: the closest manual text. No model runs, so it costs nothing. */

@@ -112,7 +112,7 @@ def test_a_member_can_ask_and_read_but_not_change_anything(server):
     private = [route for route in every_route(server) if route not in gate.PUBLIC]
     allowed = {(m, p) for m, p in private if client.request(m, p).status_code not in (401, 403)}
     assert allowed == {
-        ("GET", "/auth/me"), ("GET", "/sources"), ("GET", "/sources/x/pages"), ("GET", "/sources/x/find"), ("GET", "/wizard"),
+        ("GET", "/auth/me"), ("GET", "/sources"), ("GET", "/sources/x/pages"), ("GET", "/sources/x/find"), ("GET", "/wizard"), ("POST", "/wizard/pick"),
         ("POST", "/query"), ("POST", "/retrieve"),
     }  # fmt: skip
     assert client.get("/auth/me").json() == {"email": MEMBER, "name": "Test Person", "can_edit": False}

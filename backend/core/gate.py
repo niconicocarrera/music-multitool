@@ -26,10 +26,11 @@ MEMBER = [
     ("GET", re.compile(r"/sources")),
     ("GET", re.compile(r"/sources/[^/]+/(pages|find)")),
     ("GET", re.compile(r"/wizard")),
+    ("POST", re.compile(r"/wizard/pick")),
     ("POST", re.compile(r"/query")),
     ("POST", re.compile(r"/retrieve")),
 ]
-ASKS = {"/query", "/retrieve"}
+ASKS = {"/query", "/retrieve", "/wizard/pick"}
 UPLOADS = {"/ingest/pdf", "/ingest/pdf/steps"}
 
 EVERY_REQUEST = ((240, 60),)

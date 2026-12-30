@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -122,3 +124,31 @@ def test_query_endpoint_uses_the_header_key(provider, make_db, make_chunk, monke
         assert client.post("/query", json={"question": "q"}).status_code == 402
     finally:
         app.dependency_overrides.clear()
+
+
+def test_a_short_pick_asks_for_json_and_does_not_wait_long(provider, monkeypatch):
+    calls = provider(body=reply("{}"))
+    choice = llm.choose("openrouter", "some/model", "k")
+    llm.complete(choice, "s", "u", schema={"type": "object"})
+    llm.complete(choice, "s", "u")
+    picked, answered = (kwargs for _, kwargs in calls)
+    assert picked["json"]["temperature"] == 0 and picked["json"]["response_format"] == {"type": "json_object"}
+    assert picked["timeout"] < answered["timeout"]
+    assert not {"temperature", "response_format"} & set(answered["json"])
+
+
+def test_claude_is_given_the_shape_and_no_temperature(monkeypatch):
+    sent = []
+
+    def handle(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn", "stop_sequence": None,
+                                         "usage": {"input_tokens": 1, "output_tokens": 1}, "content": [{"type": "text", "text": "{}"}]})
+
+    real = llm.anthropic.Anthropic
+    monkeypatch.setattr(llm.anthropic, "Anthropic", lambda **kwargs: real(**kwargs, http_client=httpx.Client(transport=httpx.MockTransport(handle))))
+    choice = llm.choose("anthropic", "some-model", "k")
+    assert llm.complete(choice, "s", "u", schema={"type": "object"}) == "{}"
+    llm.complete(choice, "s", "u")
+    assert sent[0]["output_config"]["format"] == {"type": "json_schema", "schema": {"type": "object"}}
+    assert "temperature" not in sent[0] and "output_config" not in sent[1]
