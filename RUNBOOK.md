@@ -86,7 +86,7 @@ A passage shows the number printed on the page. Where none can be read, it says 
 
 One container holds the page and the backend at one address (`Dockerfile`, `backend/web.py`). It refuses to start until every sign-in setting is there. The search model is inside it, so it needs no download to start.
 
-It goes to Google Cloud Run. These commands have not been run yet: check each reply before the next one.
+It goes to Google Cloud Run. Done on 2026-12-30 in the console, for the project `multi-494802`: billing (free trial), a $5 monthly cap on Cloud Run that pauses it, a $5 email alert for everything, the four services, the build role and the `multi-server` account. Not done: the secrets and the first deploy. The cap counts use before free amounts are taken off, so it can pause the site while the bill is still $0. Lift it under Billing > Budgets & caps.
 
 **Once, to set up.** Make the project and its billing in the Google Cloud console, add a budget alert there, and install `gcloud`. Then, in this folder:
 
@@ -95,7 +95,7 @@ gcloud config set project PROJECT_ID
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
 ```
 
-The build account may build and nothing more. The server gets an account of its own, which can read its secrets and nothing else:
+The build account may build and nothing more. Google may give it Editor when the services are turned on: take that role away in IAM and leave only Cloud Run Builder. The server gets an account of its own, which can read its secrets and nothing else:
 
 ```bash
 gcloud projects add-iam-policy-binding PROJECT_ID --role roles/run.builder --member "serviceAccount:$(gcloud projects describe PROJECT_ID --format 'value(projectNumber)')-compute@developer.gserviceaccount.com"
