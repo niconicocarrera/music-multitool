@@ -1,5 +1,13 @@
 # Log
 
+## 2026-12-30
+
+- Security audit and load test (`security/AUDIT-2026-12-30.md`). Nobody got in without signing in, and no member got past the gate. Nine problems fixed, one accepted.
+- The serious one was at home: with login off, any website open in the browser could add text to the library and spend the API key. The server now answers only to its own page and to programs that are not a browser.
+- With 10 people searching, some requests failed: every thread shared one HTTP/2 connection to the database. After the fixes, 40 people had no failures, in 494 MB of memory where it was 1,247.
+- PDFs are read in a separate process with limits, so a hostile file cannot take the server down and a long manual slows nobody.
+- Packages updated and locked by checksum. Run `pip install -r requirements.txt` and `npm ci` once.
+
 ## 2026-12-29
 
 - One container for the page and the backend at one address, for Cloud Run. It refuses to start without the sign-in settings, and the page may only talk to itself, Google sign-in and OpenRouter. The old container files (Railway, backend only) are gone. Every build step was run by hand on a Mac and the result started in 3 seconds with no internet. The image itself is not built yet: there is no Docker here.

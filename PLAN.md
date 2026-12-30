@@ -103,7 +103,7 @@ Done: MCP server, own-model support, tests and CI, runbook, container (built and
 3. **Device filter**: written and tested on branch `device-filter`. Run `backend/db/migrations/001_device_filter.sql` on the live database, merge the branch, then rerun with `--device` into `eval/results-after.json`.
 4. **Load more manuals.** Only the SP-404SX and BeatStep Pro are in the library.
 5. **Search misses that neither fix covers**, to look at next: text from the other languages in the SP-404SX manual competes with the English, and some right passages score just under the 0.75 floor. Lowering the floor also lets loosely related passages through, so measure it first.
-6. **Deploy** to Google Cloud Run (Nico, 2026-12-29), behind Google sign-in for Network members. Done: sign-in, member check and limits (`RUNBOOK.md`, Sign-in). Done: page and backend in one container, not yet built with Docker. Next: a security audit and a load test, then Nico makes the Google Cloud project.
+6. **Deploy** to Google Cloud Run (Nico, 2026-12-29), behind Google sign-in for Network members. Done: sign-in, member check and limits (`RUNBOOK.md`, Sign-in). Done: page and backend in one container, not yet built with Docker. Done: security audit and load test (`security/AUDIT-2026-12-30.md`). Next: Nico makes the Google Cloud project, and CI builds the container for the first time.
 7. Stretch: a small router and retrieval sub-agent flow. Not started.
 
 Not checked: the OpenRouter sign-in, and a successful answer from a paid provider. The Ollama path and the rejected-key messages were checked.

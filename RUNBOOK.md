@@ -46,7 +46,7 @@ In the Library window at `/desk.html`: Add a manual, choose the PDF (up to 150 M
 
 ## Sign-in
 
-Off by default, for work on your own computer. The page and the backend must share one address (Vite's proxy does that locally). Set these on the backend:
+Off by default, for work on your own computer. Then the server answers only at `localhost`, and only to its own page and to programs such as the MCP server, so a website you have open cannot use it. The page and the backend must share one address (Vite's proxy does that locally). Set these on the backend:
 
 | Setting | What it is |
 |---|---|
@@ -56,10 +56,10 @@ Off by default, for work on your own computer. The page and the backend must sha
 | `ADMIN_EMAILS` | Who may add and remove manuals, comma separated. They get in even when the portal is down |
 | `MEMBERS_URL`, `MEMBERS_TOKEN` | The portal's `/svc/member` address, and the same value as its `MEMBER_TOKEN` secret. Leave both out and only admins get in |
 
-Who can do what is in `backend/core/gate.py`, in front of every route. Members can ask, search and read. Anything not listed there is for admins only, so a new route starts closed. A person may ask 20 questions a minute and 300 a day.
+Who can do what is in `backend/core/gate.py`, in front of every route. Members can ask, search and read. Anything not listed there is for admins only, so a new route starts closed. A person may ask 20 questions a minute and 300 a day, three at the same time.
 
 - Someone taken off the portal's list is out within a minute.
-- A sign-in lasts 7 days. Signing out clears it in that browser. To end every session at once, change `SESSION_SECRET`.
+- A sign-in lasts 7 days. Signing out clears it in that browser. A copied cookie would still work until then. To end every session at once, change `SESSION_SECRET`.
 - Limits are kept in memory, so run one instance only.
 - The MCP server cannot sign in. It works with a backend that has login off.
 
@@ -117,7 +117,7 @@ for s in multi-supabase-key multi-members-token multi-session-secret; do gcloud 
 gcloud meta list-files-for-upload
 gcloud run deploy multi --source . --region us-central1 \
   --service-account multi-server@PROJECT_ID.iam.gserviceaccount.com --allow-unauthenticated \
-  --memory 1Gi --cpu 1 --max 1 \
+  --memory 2Gi --cpu 1 --max 1 \
   --set-env-vars "^;^SUPABASE_URL=...;GOOGLE_CLIENT_ID=...;ADMIN_EMAILS=...;MAX_UPLOAD_MB=30;MEMBERS_URL=https://PORTAL/svc/member" \
   --update-secrets SUPABASE_SERVICE_KEY=multi-supabase-key:latest,SESSION_SECRET=multi-session-secret:latest,MEMBERS_TOKEN=multi-members-token:latest
 ```
@@ -126,6 +126,7 @@ To start with admins only, leave out `MEMBERS_URL` and `MEMBERS_TOKEN`. The firs
 
 - `--allow-unauthenticated` lets people reach the sign-in page. The gate in the server decides what they may do.
 - `--max 1` keeps the limits exact and the bill small.
+- 2 GB of memory: the server uses about half of one, and reading a PDF may use up to another half. At one processor it stays inside the same free hours as 1 GB.
 - Leave `ANTHROPIC_API_KEY` unset, or members' questions spend your credit.
 - Cloud Run takes requests up to 32 MB, so the limit there is 30 MB. Add a bigger manual, like the SP-404SX one, from your own computer: it is the same library.
 - Manuals belong to their makers. Check you may share the text before letting others in.
