@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App'
 import { Catch } from './Catch'
+import { Door } from './Door'
 
 const broken = (
   <main className="broken" role="alert">
@@ -12,6 +12,6 @@ const broken = (
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Catch fallback={broken}><App /></Catch>
+    <Catch fallback={broken}><Door /></Catch>
   </StrictMode>
 )

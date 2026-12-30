@@ -31,7 +31,11 @@ The last one should return passages. It uses no model and costs nothing.
 | "I don't have documentation" for something the manual covers | No passage scored above 0.75, or duplicate manuals filled the six places | Look at `/retrieve` for that question. Remove duplicates, then rerun the eval before changing the floor |
 | Adding a manual says to run `002_chunk_pages.sql`, or opening one does | The page number migration has not run | Same file. Nothing was saved by the failed upload |
 | Opening a manual says it has no page numbers yet | It was loaded before 2026-12-29 | Follow "Page numbers" below |
-| The Library has no Add or Remove | The server runs with `PUBLIC_MODE=true`, or is older than the page | Check `can_edit` in `/health`, then restart the backend |
+| The Library has no Add or Remove | You are signed in but not in `ADMIN_EMAILS`, the server runs with `PUBLIC_MODE=true`, or it is older than the page | Login off: check `can_edit` in `/health`. Login on: check it in `/auth/me` |
+| The backend stops at start with a sentence about `REQUIRE_LOGIN`, `MEMBERS_URL` or `cryptography` | Sign-in is on but half set up. It stops on purpose, so it never runs open by mistake | Do what the sentence says. See "Sign-in" below |
+| Google's button is missing, or says the origin is not allowed | The page's address is not on the Google client | Add it under Authorized JavaScript origins, wait a few minutes |
+| "is not on the member list" | The person is not in the portal's `ALLOWED_EMAILS` | Add them in the portal. No restart needed here |
+| "I cannot check the member list right now" | The portal is down, or `MEMBERS_TOKEN` differs from its `MEMBER_TOKEN` | Admins still get in. Fix the portal or the token |
 | A source is flagged in the admin list, and nobody flagged it | The server was killed while saving a manual | Delete it there, then add the manual again |
 | An answer about the wrong device | The passages came from another manual | Name the device in the question, and check the titles in `/retrieve` |
 | The first question after a start is slow | The embedding model is loading | Wait. The container image already includes it |
@@ -39,6 +43,25 @@ The last one should return passages. It uses no model and costs nothing.
 ## Add a manual
 
 In the Library window at `/desk.html`: Add a manual, choose the PDF (up to 150 MB), check the name, Add it. Indexing takes about 10 passages a second on an M2 Max, so a 370-page manual needs a minute or more. Nothing is saved until all of it is indexed. Remove also clears the saved answers that used the manual.
+
+## Sign-in
+
+Off by default, for work on your own computer. The page and the backend must share one address (Vite's proxy does that locally). Set these on the backend:
+
+| Setting | What it is |
+|---|---|
+| `REQUIRE_LOGIN` | `true` turns it on |
+| `GOOGLE_CLIENT_ID` | The web client ID. The Network portal's works once this address is added to it. While that Google app is in testing, each person must also be a test user there |
+| `SESSION_SECRET` | 32 or more random characters: `openssl rand -hex 32`. Changing it signs everyone out |
+| `ADMIN_EMAILS` | Who may add and remove manuals, comma separated. They get in even when the portal is down |
+| `MEMBERS_URL`, `MEMBERS_TOKEN` | The portal's `/svc/member` address, and the same value as its `MEMBER_TOKEN` secret. Leave both out and only admins get in |
+
+Who can do what is in `backend/core/gate.py`, in front of every route. Members can ask, search and read. Anything not listed there is for admins only, so a new route starts closed. A person may ask 20 questions a minute and 300 a day.
+
+- Someone taken off the portal's list is out within a minute.
+- A sign-in lasts 7 days. Signing out clears it in that browser. To end every session at once, change `SESSION_SECRET`.
+- Limits are kept in memory, so run one instance only.
+- The MCP server cannot sign in. It works with a backend that has login off.
 
 ## Page numbers
 
@@ -61,9 +84,9 @@ A passage shows the number printed on the page. Where none can be read, it says 
 
 ## Put it on the internet
 
-- `PUBLIC_MODE=true` (the default in the container) turns off uploads, admin and chat history, because they have no login.
+- The container starts with `PUBLIC_MODE=true`, which turns off uploads, admin and chat history. To run it with sign-in, set `PUBLIC_MODE=false` and everything under "Sign-in".
 - Leave `ANTHROPIC_API_KEY` unset, or callers spend your credit.
-- There is no rate limit yet. Put one in front before sharing the address.
+- Without sign-in there is no rate limit. Put one in front before sharing the address.
 - Manuals belong to their makers. Check you may share the text before serving passages to the public.
 
 `docker compose up --build` runs the same container locally. Use `PUBLIC_MODE=false docker compose up` to upload manuals.

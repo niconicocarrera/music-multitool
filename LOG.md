@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- Sign-in with Google, off by default (`REQUIRE_LOGIN`). One gate in front of every route refuses by default and runs before a request body is read. Members can ask and read, admins can change the library, and each person has a limit. The member list is the Network portal's. Checked with a test key in place of Google's: real Google sign-in is not tried yet.
 - Ask in the shell (`/desk.html`) is connected. With no model it shows the closest passages, which costs nothing and never uses the server's key. With a visitor's own model it shows the written answer.
 - Page numbers in an answer open the page, with the matching lines highlighted. A page the model was not given is called out. `/query` now returns the passages it used.
 - Search is the weak part: on the 16 eval questions with a known answer, it returned the right passage for 10. An empty result now says "Not found", since the manual may still cover it.

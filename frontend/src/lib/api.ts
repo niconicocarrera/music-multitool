@@ -1,4 +1,4 @@
-import type { AddStep, ManualPage, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
+import type { AddStep, ManualPage, Person, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
 import { getModel } from './model'
 
 // In dev, Vite proxies /api → localhost:8000
@@ -7,7 +7,7 @@ const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 export async function askQuestion(question: string, signal?: AbortSignal): Promise<QueryResponse> {
   const own = getModel()
-  const res = await fetch(`${BASE}/query`, {
+  const res = await call('/query', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -20,20 +20,57 @@ export async function askQuestion(question: string, signal?: AbortSignal): Promi
   return res.json()
 }
 
+/** Fired when the server says the session is over, so the sign-in screen can come back. */
+export const SIGNED_OUT = 'multi:signed-out'
+
+async function call(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(`${BASE}${path}`, init)
+  // Not every 401: a model provider that rejects a key answers with one too.
+  if (res.headers.has('x-signed-out')) dispatchEvent(new Event(SIGNED_OUT))
+  return res
+}
+
 /** The server's own words for what went wrong, or an empty message when it had none. */
 async function refusal(res: Response): Promise<Error> {
   const body = await res.json().catch(() => null) as { detail?: unknown } | null
   return new Error(typeof body?.detail === 'string' ? body.detail : '')
 }
 
-/** Null when no server answers. */
-export async function serverStatus(signal?: AbortSignal): Promise<{ canEdit: boolean } | null> {
+/** Null when no server answers. `person` is null when nobody is signed in. */
+export async function serverStatus(signal?: AbortSignal): Promise<{ canEdit: boolean; login: boolean; person: Person | null } | null> {
   try {
     const res = await fetch(`${BASE}/health`, { signal })
-    return res.ok ? { canEdit: (await res.json()).can_edit === true } : null
+    if (!res.ok) return null
+    const health = await res.json()
+    if (health.login !== true) return { canEdit: health.can_edit === true, login: false, person: null }
+    const me = await fetch(`${BASE}/auth/me`, { signal })
+    if (!me.ok && me.status !== 401) return null
+    const person = me.ok ? await me.json() as Person & { can_edit: boolean } : null
+    return { canEdit: person?.can_edit === true, login: true, person }
   } catch {
     return null
   }
+}
+
+/** What Google needs to start a sign-in. The server also sets a cookie that ties the reply to this browser. */
+export async function signInConfig(): Promise<{ client_id: string; nonce: string }> {
+  const res = await fetch(`${BASE}/auth/config`)
+  if (!res.ok) throw await refusal(res)
+  return res.json()
+}
+
+export async function signIn(credential: string): Promise<void> {
+  const res = await fetch(`${BASE}/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  })
+  if (!res.ok) throw await refusal(res)
+}
+
+export async function signOut(): Promise<void> {
+  const res = await fetch(`${BASE}/auth/logout`, { method: 'POST' })
+  if (!res.ok) throw await refusal(res)
 }
 
 /** Adds a PDF. The server sends one line of JSON per step, and saves nothing until the last. */
@@ -42,7 +79,7 @@ export async function addManual(file: File, title: string, maker: string, onStep
   form.append('file', file)
   form.append('title', title)
   form.append('gear_tags', maker)
-  const res = await fetch(`${BASE}/ingest/pdf/steps`, { method: 'POST', body: form, signal })
+  const res = await call('/ingest/pdf/steps', { method: 'POST', body: form, signal })
   if (!res.ok || !res.body) throw await refusal(res)
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let rest = ''
@@ -60,32 +97,32 @@ export async function addManual(file: File, title: string, maker: string, onStep
 }
 
 export async function removeManual(id: string): Promise<void> {
-  const res = await fetch(`${BASE}/admin/sources/${id}`, { method: 'DELETE' })
+  const res = await call(`/admin/sources/${id}`, { method: 'DELETE' })
   if (!res.ok) throw await refusal(res)
 }
 
 /** One page as text: by its number in the file, by its printed number, or the first one. */
 export async function readManual(id: string, at: { pdf?: number; printed?: number } = {}, signal?: AbortSignal): Promise<ManualPage> {
   const query = new URLSearchParams(Object.entries(at).map(([k, v]) => [k, String(v)]))
-  const res = await fetch(`${BASE}/sources/${id}/pages?${query}`, { signal })
+  const res = await call(`/sources/${id}/pages?${query}`, { signal })
   if (!res.ok) throw await refusal(res)
   return res.json()
 }
 
 /** Search only: the closest manual text. No model runs, so it costs nothing. */
 export async function searchManuals(question: string, signal?: AbortSignal): Promise<SearchResponse> {
-  const res = await fetch(`${BASE}/retrieve`, {
+  const res = await call('/retrieve', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
     signal,
   })
-  if (!res.ok) throw new Error('')
+  if (!res.ok) throw await refusal(res)
   return res.json()
 }
 
 export async function listSources(signal?: AbortSignal): Promise<Source[]> {
-  const res = await fetch(`${BASE}/sources`, { signal })
+  const res = await call('/sources', { signal })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }

@@ -60,7 +60,7 @@ export function useLibrary(onAdded: (title: string) => void) {
 
 type Shelf = ReturnType<typeof useLibrary>
 
-export function LibraryPanel({ shelf, onOpen, onRemoved }: { shelf: Shelf; onOpen: (id: string) => void; onRemoved: (source: Source) => void }) {
+export function LibraryPanel({ shelf, onOpen, onRemoved, account }: { shelf: Shelf; onOpen: (id: string) => void; onRemoved: (source: Source) => void; account?: React.ReactNode }) {
   const { sources, canEdit, form, setForm, adding, setAdding } = shelf
   const root = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState(false)
@@ -94,6 +94,7 @@ export function LibraryPanel({ shelf, onOpen, onRemoved }: { shelf: Shelf; onOpe
         )
         : form ? <AddForm shelf={shelf} choose={choose} onOpen={onOpen} />
         : <List shelf={shelf} sources={sources} onOpen={onOpen} onRemoved={(source) => { root.current?.focus({ preventScroll: true }); onRemoved(source) }} />}
+      {account}
     </div>
   )
 }
@@ -147,7 +148,7 @@ function List({ shelf, sources, onOpen, onRemoved }: { shelf: Shelf; sources: So
       </ul>
       <p className="gap">
         {sources.length ? 'Answers come only from these.' : 'Nothing is loaded yet.'}
-        {!shelf.canEdit && ' This server does not let visitors add or remove manuals.'}
+        {!shelf.canEdit && ' Only the owner can add or remove manuals.'}
       </p>
     </>
   )

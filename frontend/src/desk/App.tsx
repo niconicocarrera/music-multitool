@@ -72,7 +72,8 @@ const watchNarrow = (fn: () => void) => {
   return () => narrow.removeEventListener('change', fn)
 }
 
-export default function App() {
+/** `account` is who is signed in and the way out. Without a login there is none. */
+export default function App({ account }: { account?: React.ReactNode }) {
   const phone = useSyncExternalStore(watchNarrow, () => narrow.matches)
   const [view, setView] = useState<AskView>(() => (isReturningFromOpenRouter() ? { at: 'model', q: '' } : { at: 'home' }))
   const [cited, setCited] = useState(STARTERS[0].steps[0].page)
@@ -211,7 +212,7 @@ export default function App() {
     ),
     page: <PagePanel page={cited} note={turnNote} onTurn={read} onBack={phone ? () => show('ask') : undefined} />,
     convert: <TranscodePanel job={job} onJob={setJob} />,
-    library: <LibraryPanel shelf={shelf} onOpen={(id) => void read(id)} onRemoved={removed} />,
+    library: <LibraryPanel shelf={shelf} onOpen={(id) => void read(id)} onRemoved={removed} account={phone ? account : undefined} />,
   }
 
   if (phone) {
@@ -245,6 +246,7 @@ export default function App() {
       mood={mood}
       line={line}
       onSay={ask}
+      account={account}
       onRaise={raise}
       onShow={show}
       onHide={(id) => {
@@ -264,13 +266,14 @@ type WindowsProps = {
   mood: Mood
   line: string
   onSay: (text: string) => void
+  account?: React.ReactNode
   onRaise: (id: WindowId) => void
   onShow: (id: WindowId) => void
   onHide: (id: WindowId) => void
   onTidy: () => void
 }
 
-function Windows({ panels, open, stack, helping, mood, line, onSay, onRaise, onShow, onHide, onTidy }: WindowsProps) {
+function Windows({ panels, open, stack, helping, mood, line, onSay, account, onRaise, onShow, onHide, onTidy }: WindowsProps) {
   const surface = useRef<HTMLDivElement>(null)
   const wizard = useRef<HTMLElement>(null)
   const dock = useRef<HTMLElement>(null)
@@ -315,6 +318,7 @@ function Windows({ panels, open, stack, helping, mood, line, onSay, onRaise, onS
           ))}
         </nav>
         <button type="button" className="tidy" onClick={() => { setMoved(null); onTidy() }}>Tidy windows</button>
+        {account}
       </header>
       <main>
         <Desk className="desk" ref={surface} boxes={boxes} onBoxesChange={(next) => setMoved(next as Boxes)} area={area} names={TITLES}>

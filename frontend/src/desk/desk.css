@@ -184,5 +184,15 @@ pre { max-height: 220px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
   .phone .top button { padding: 0 6px; font-size: 13px; }
 }
 
+/* Signing in and out */
+.door { display: grid; place-items: center; height: 100%; padding: 16px; }
+.door .window { width: 100%; max-width: 380px; }
+.door .bar h1 { margin: 0; padding: 0 12px; font-size: 13px; line-height: 32px; }
+.door .body { overflow: visible; }
+.door .google { min-height: 44px; }
+.door [role]:empty { display: none; }
+.opening { margin: 0; padding: 48px 16px; color: var(--paper); text-align: center; }
+.shelf .leave { margin-top: 16px; padding: 8px 14px; border: 2px solid var(--ink); background: var(--paper); }
+
 /* The whole page, when it breaks */
 .broken { flex: none; height: auto; min-height: 0; max-width: 24em; margin: 48px auto; padding: 16px; background: var(--paper); border: 2px solid var(--ink); }

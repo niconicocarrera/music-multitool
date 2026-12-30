@@ -71,3 +71,9 @@ export interface Session {
   created_at: string
   updated_at: string
 }
+
+/** Who is signed in, when the server asks for it. */
+export interface Person {
+  email: string
+  name: string
+}
