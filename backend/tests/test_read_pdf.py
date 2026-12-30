@@ -50,6 +50,9 @@ def test_the_reader_is_not_given_the_servers_keys(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="only Linux, which the server runs on, enforces the limit")
-def test_the_reader_cannot_use_more_memory_than_its_limit():
-    code = "import resource as r; r.setrlimit(r.RLIMIT_DATA, (500_000_000,) * 2); b'x' * 600_000_000"
-    assert b"MemoryError" in subprocess.run([sys.executable, "-c", code], capture_output=True).stderr
+def test_a_file_whose_parts_add_up_to_too_much_stops_the_reader():
+    # Each part is just under the limit for one part. Only the limit on memory stops all of them together.
+    bomb = pdf(zlib.compress(b" " * 49_000_000, 9)).replace(b"/Contents 4 0 R", b"/Contents[" + b"4 0 R " * 14 + b"]")
+    assert len(bomb) < 100_000
+    with pytest.raises(ValueError, match="MemoryError"):
+        read_pdf.extract_pdf_pages(bomb)
