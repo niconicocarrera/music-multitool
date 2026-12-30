@@ -2,7 +2,9 @@
 
 import importlib
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import httpx
@@ -315,3 +317,25 @@ def test_unknown_key_names_do_not_call_google_in_a_loop(monkeypatch):
     for _ in range(50):
         assert keys.find("made-up") is None
     assert calls.count(True) == 1
+
+
+def test_one_person_cannot_hold_every_worker_with_a_slow_model(server, monkeypatch):
+    started, finish = threading.Semaphore(0), threading.Event()
+
+    def slow(*args):
+        started.release()
+        finish.wait(10)
+        return {}
+
+    monkeypatch.setattr("core.rag.retrieve", slow)
+    member, owner = signed_in(server, MEMBER), signed_in(server, OWNER)
+    ask = lambda client: client.post("/retrieve", json={"question": "tempo"}).status_code  # noqa: E731
+    with ThreadPoolExecutor() as pool:
+        waiting = [pool.submit(ask, member) for _ in range(3)]
+        assert all(started.acquire(timeout=5) for _ in waiting)
+        assert ask(member) == 429
+        other = pool.submit(ask, owner)
+        assert started.acquire(timeout=5)  # someone else is still served
+        finish.set()
+        assert [f.result() for f in [*waiting, other]] == [200] * 4
+    assert ask(member) == 200  # and the places are free again

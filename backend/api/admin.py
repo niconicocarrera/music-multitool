@@ -16,13 +16,13 @@ class ScoreRequest(BaseModel):
 
 
 @router.get("/sources")
-async def list_all_sources(db: Client = Depends(get_db)):
+def list_all_sources(db: Client = Depends(get_db)):
     result = db.table("sources").select("*").order("created_at", desc=True).execute()
     return result.data
 
 
 @router.post("/sources/{source_id}/promote")
-async def promote_source(source_id: str, body: PromoteRequest, db: Client = Depends(get_db)):
+def promote_source(source_id: str, body: PromoteRequest, db: Client = Depends(get_db)):
     from datetime import datetime, timezone
     db.table("sources").update(
         {"tier": "high", "confidence_score": body.confidence_score, "reviewed_at": datetime.now(timezone.utc).isoformat()}
@@ -31,7 +31,7 @@ async def promote_source(source_id: str, body: PromoteRequest, db: Client = Depe
 
 
 @router.post("/sources/{source_id}/flag")
-async def flag_source(source_id: str, body: ScoreRequest, db: Client = Depends(get_db)):
+def flag_source(source_id: str, body: ScoreRequest, db: Client = Depends(get_db)):
     db.table("sources").update({"flagged": True, "confidence_score": body.confidence_score}).eq("id", source_id).execute()
     return {"status": "flagged"}
 
@@ -43,7 +43,7 @@ def delete_source(source_id: str, db: Client = Depends(get_db)):
 
 
 @router.patch("/sources/{source_id}/score")
-async def update_score(source_id: str, body: ScoreRequest, db: Client = Depends(get_db)):
+def update_score(source_id: str, body: ScoreRequest, db: Client = Depends(get_db)):
     if not 0 <= body.confidence_score <= 100:
         raise HTTPException(400, "Score must be 0–100")
     db.table("sources").update({"confidence_score": body.confidence_score}).eq("id", source_id).execute()

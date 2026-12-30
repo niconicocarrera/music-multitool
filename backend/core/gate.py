@@ -6,6 +6,7 @@ refuses by default: a route that is not listed here is for admins only, so a new
 
 import logging
 import re
+from collections import Counter
 from urllib.parse import urlsplit
 
 from starlette.datastructures import MutableHeaders
@@ -33,6 +34,7 @@ UPLOADS = {"/ingest/pdf", "/ingest/pdf/steps"}
 
 EVERY_REQUEST = ((240, 60),)
 EVERY_ASK = ((20, 60), (300, 86400))
+ASKS_AT_ONCE = 3  # a slow model holds one of the 40 workers for up to a minute
 SMALL_BODY = 64_000
 UPLOAD_BODY = (MAX_MB + 1) * 1_000_000
 
@@ -56,6 +58,7 @@ def _signed_out(message: str) -> JSONResponse:
 class Gate:
     def __init__(self, app, settings: Settings, members: Members, limits: Limits):
         self.app, self.settings, self.members, self.limits = app, settings, members, limits
+        self.asking: Counter[str] = Counter()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -70,8 +73,22 @@ class Gate:
                     headers.setdefault(name, value)
             await send(message)
 
-        refused = await self.refuse(Request(scope))
-        await (refused or self.app)(scope, receive, guarded)
+        request = Request(scope)
+        refused = await self.refuse(request)
+        if refused or scope["path"] not in ASKS:
+            return await (refused or self.app)(scope, receive, guarded)
+
+        who = request.state.person.email
+        if self.asking[who] >= ASKS_AT_ONCE:
+            busy = _no(429, "Your last questions are still being answered. Wait for one to finish.", {"Retry-After": "5"})
+            return await busy(scope, receive, guarded)
+        self.asking[who] += 1
+        try:
+            await self.app(scope, receive, guarded)
+        finally:
+            self.asking[who] -= 1
+            if not self.asking[who]:
+                del self.asking[who]
 
     async def refuse(self, request: Request) -> Response | None:
         # The path the router will use. request.url is rebuilt from the Host header, which the caller writes.

@@ -3,11 +3,12 @@ from supabase import Client
 from core import library
 from db.client import get_db
 
+# Plain functions, so a slow database reply holds up one caller and not the whole server.
 router = APIRouter(prefix="/sources", tags=["sources"])
 
 
 @router.get("")
-async def list_sources(db: Client = Depends(get_db)):
+def list_sources(db: Client = Depends(get_db)):
     result = db.table("sources").select(
         "id, title, source_type, tier, url, filename, confidence_score, flagged, gear_tags, created_at"
     ).eq("flagged", False).order("created_at", desc=True).execute()
@@ -15,7 +16,7 @@ async def list_sources(db: Client = Depends(get_db)):
 
 
 @router.get("/{source_id}")
-async def get_source(source_id: str, db: Client = Depends(get_db)):
+def get_source(source_id: str, db: Client = Depends(get_db)):
     result = db.table("sources").select("*").eq("id", source_id).execute()
     return result.data[0] if result.data else {}
 
