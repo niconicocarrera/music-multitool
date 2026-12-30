@@ -14,7 +14,7 @@ def paths(monkeypatch):
         monkeypatch.setattr("dotenv.load_dotenv", lambda *args, **kwargs: False)
         monkeypatch.setenv("PUBLIC_MODE", public)
         app = importlib.reload(main).app
-        return app, {route.path for route in app.routes}
+        return app, set(app.openapi()["paths"])
 
     yield load
     monkeypatch.undo()

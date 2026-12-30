@@ -91,9 +91,10 @@ def signed_in(app, email):
 
 
 def every_route(app):
-    for route in app.routes:
-        for method in sorted(getattr(route, "methods", ()) or ()):
-            yield method, route.path.replace("{source_id}", "x").replace("{session_id}", "x")
+    yield from (("GET", "/docs"), ("GET", "/openapi.json"))
+    for path, methods in app.openapi()["paths"].items():
+        for method in methods:
+            yield method.upper(), path.replace("{source_id}", "x").replace("{session_id}", "x")
 
 
 def test_a_stranger_reaches_only_the_sign_in_routes(server):
