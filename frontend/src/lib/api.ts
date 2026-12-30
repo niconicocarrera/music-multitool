@@ -110,6 +110,13 @@ export async function readManual(id: string, at: { pdf?: number; printed?: numbe
   return res.json()
 }
 
+/** The pages that have a word, by their number in the file. */
+export async function findWord(id: string, word: string, signal?: AbortSignal): Promise<number[]> {
+  const res = await call(`/sources/${id}/find?${new URLSearchParams({ word })}`, { signal })
+  if (!res.ok) throw await refusal(res)
+  return ((await res.json()) as { pages: number[] }).pages
+}
+
 /** Search only: the closest manual text. No model runs, so it costs nothing. */
 export async function searchManuals(question: string, signal?: AbortSignal): Promise<SearchResponse> {
   const res = await call('/retrieve', {

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { askQuestion, readManual, searchManuals } from '../lib/api'
+import { askQuestion, findWord, readManual, searchManuals } from '../lib/api'
 import { getModel, isReturningFromOpenRouter } from '../lib/model'
-import { closest, linkPages, pagesOf, reason, refused, route, tries, uses, wholePage, type Answer, type Kind, type Page } from './ask'
+import { closest, linkPages, nextMatch, pagesOf, reason, refused, route, tries, uses, wholePage, type Answer, type Found, type Kind, type Page } from './ask'
 import { starter, STARTERS } from './content'
 import { Desk, DeskBar, DeskCorner, DeskMover, DeskWindow } from './desk-parts'
 import { fitAll, tidy, WINDOWS, wizardSpot, type Area, type Boxes, type WindowId } from './layout'
@@ -40,7 +40,7 @@ function nothing(q: string, titles: string[]): Answer {
 }
 
 /** The visitor's own model writes the answer. Without one this is search only, which costs nobody anything. */
-async function find(q: string, titles: string[]): Promise<Answer> {
+async function answerTo(q: string, titles: string[]): Promise<Answer> {
   const model = getModel()
   if (!model) {
     const steps = closest((await searchManuals(q, searching())).passages, q)
@@ -78,6 +78,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
   const [view, setView] = useState<AskView>(() => (isReturningFromOpenRouter() ? { at: 'model', q: '' } : { at: 'home' }))
   const [cited, setCited] = useState(STARTERS[0].steps[0].page)
   const [turnNote, setTurnNote] = useState('')
+  const [found, setFound] = useState<Found | null>(null)
   const leaf = useRef(0) // the same, for pages
   const turn = useRef(0) // a slow reply is dropped if something newer was asked
   const [job, setJob] = useState(FIRST_JOB)
@@ -111,6 +112,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
 
   function cite(page: Page) {
     leaf.current++
+    setFound(null) // the lines behind an answer are marked instead
     setTurnNote('')
     setCited(page)
   }
@@ -119,17 +121,37 @@ export default function App({ account }: { account?: React.ReactNode }) {
   async function read(source: string, to?: { pdf?: number; printed?: number }) {
     const mine = ++leaf.current
     setTurnNote('')
+    if (!to) setFound(null)
     show('page')
     try {
       const page = wholePage(await readManual(source, to, searching()))
-      if (mine === leaf.current) cite(page)
+      if (mine === leaf.current) setCited(page)
     } catch (error) {
       if (mine === leaf.current) setTurnNote(reason(error, 'That page did not open. The manual server is not answering.'))
     }
   }
 
+  /** Marks a word in the open manual, and goes to the first page from here that has it. */
+  async function find(source: string, word: string) {
+    if (!word) return setFound(null)
+    const mine = ++leaf.current
+    setTurnNote('')
+    try {
+      const pages = await findWord(source, word, searching())
+      if (mine !== leaf.current) return
+      setFound({ source, word, pages })
+      const here = cited.at?.source === source ? cited.at.pdf : 0
+      const to = nextMatch(pages, here - 1)
+      // An answer brings only part of its page, so the whole one is fetched even when it is the right one.
+      if (to !== undefined && (to !== here || cited.at?.before === undefined)) await read(source, { pdf: to })
+    } catch (error) {
+      if (mine === leaf.current) setTurnNote(reason(error, 'I could not look for that. The manual server is not answering.'))
+    }
+  }
+
   /** Nothing on screen may go on quoting a manual that is gone. */
   function removed({ id, title }: { id: string; title: string }) {
+    if (found?.source === id) setFound(null)
     if (cited.at?.source === id) cite(STARTERS[0].steps[0].page)
     if (view.at !== 'answer' || !uses(view.answer, id)) return
     turn.current++
@@ -173,7 +195,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
     setView({ at: 'busy', q })
     setLine('Give me a moment. I am reading.')
     try {
-      const answer = await find(q, titles)
+      const answer = await answerTo(q, titles)
       if (mine !== turn.current) return
       if (library !== null && !Array.isArray(library)) void shelf.load() // the server is back
       const missing = way.to === 'search' ? way.missing.join(' or the ') : ''
@@ -210,7 +232,7 @@ export default function App({ account }: { account?: React.ReactNode }) {
         />
       </div>
     ),
-    page: <PagePanel page={cited} note={turnNote} onTurn={read} onBack={phone ? () => show('ask') : undefined} />,
+    page: <PagePanel page={cited} note={turnNote} found={found && found.source === cited.at?.source ? found : null} onFind={find} onTurn={read} onBack={phone ? () => show('ask') : undefined} />,
     convert: <TranscodePanel job={job} onJob={setJob} />,
     library: <LibraryPanel shelf={shelf} onOpen={(id) => void read(id)} onRemoved={removed} account={phone ? account : undefined} />,
   }

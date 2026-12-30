@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
-import type { Answer, Kind, Page } from './ask'
+import { cutAt, nextMatch, previousMatch, type Answer, type Found, type Kind, type Page } from './ask'
 import { Catch } from './Catch'
 import { STARTERS } from './content'
 import { ModelPanel } from './ModelPanel'
@@ -132,14 +132,24 @@ type PageProps = {
   page: Page
   /** Why the last page asked for did not open. */
   note: string
+  /** The word being looked for, when it is in this manual. */
+  found: Found | null
+  onFind: (source: string, word: string) => void
   onTurn: (source: string, to: { pdf?: number; printed?: number }) => void
   onBack?: () => void
 }
 
-export function PagePanel({ page, note, onTurn, onBack }: PageProps) {
+function matches({ word, pages }: Found, pdf: number) {
+  if (!pages.length) return `“${word}” is not in this manual. Text inside pictures cannot be found.`
+  const all = `“${word}” is on ${pages.length === 1 ? 'one page' : `${pages.length} pages`}.`
+  const here = pages.indexOf(pdf)
+  return pages.length === 1 ? all : here < 0 ? `${all} This page is not one of them.` : `${all} This is number ${here + 1}.`
+}
+
+export function PagePanel({ page, note, found, onFind, onTurn, onBack }: PageProps) {
   const top = useRef<HTMLParagraphElement>(null)
   const mark = useRef<HTMLElement>(null)
-  useEffect(() => { (mark.current ?? top.current)?.scrollIntoView({ block: 'nearest' }) }, [page])
+  useEffect(() => { (mark.current ?? top.current)?.scrollIntoView({ block: 'nearest' }) }, [page, found])
   const start = page.text.indexOf(page.mark)
   const { at } = page
   return (
@@ -160,10 +170,37 @@ export function PagePanel({ page, note, onTurn, onBack }: PageProps) {
             <input name="page" type="number" min="1" max="9999" required aria-label="Page number" placeholder="Page" />
             <button className="btn">Go</button>
           </form>
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              onFind(at.source, String(new FormData(e.currentTarget).get('word')).trim())
+            }}
+          >
+            <input name="word" type="search" maxLength={80} key={found?.word} defaultValue={found?.word} aria-label="Find a word in this manual" placeholder="Find a word" />
+            <button className="btn">Find</button>
+          </form>
+        </div>
+      )}
+      {at && found && (
+        <div className="turn">
+          <p role="status">{matches(found, at.pdf)}</p>
+          {found.pages.some((p) => p !== at.pdf) && (
+            <>
+              <button type="button" className="btn" onClick={() => onTurn(at.source, { pdf: previousMatch(found.pages, at.pdf) })}>Previous match</button>
+              <button type="button" className="btn" onClick={() => onTurn(at.source, { pdf: nextMatch(found.pages, at.pdf) })}>Next match</button>
+            </>
+          )}
         </div>
       )}
       <p role="alert">{note}</p>
-      {page.text === page.mark
+      {found
+        ? (
+          <div className="sheet">
+            {cutAt(page.text, found.word).map((part, i) => (i % 2 ? <mark key={i} ref={i === 1 ? mark : undefined}>{part}</mark> : <Fragment key={i}><Keys text={part} /></Fragment>))}
+          </div>
+        )
+        : page.text === page.mark
         ? <blockquote><Keys text={page.text} /></blockquote>
         : (
           <div className="sheet">

@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import threading
 from collections.abc import Iterator
 
@@ -120,11 +121,52 @@ def _joined(have: str, more: str, repeated: int) -> str:
     return have + more[min(fits, key=lambda n: abs(n - repeated), default=0) :]
 
 
-def read_page(db: Client, source_id: str, pdf_page: int | None = None, printed: int | None = None) -> dict:
-    """One page, rebuilt from the stored text. With no number, the first page that has text."""
+NO_PAGES = "This manual has no page numbers yet. RUNBOOK.md says how to add them."
+NO_COLUMN = "Pages need a database step first: run 002_chunk_pages.sql."
+
+
+def _titled(db: Client, source_id: str) -> str:
     manual = db.table("sources").select("title").eq("id", source_id).eq("flagged", False).execute().data
     if not manual:
         raise Refused(404, "That manual is no longer in the library.")
+    return manual[0]["title"]
+
+
+def find_word(db: Client, source_id: str, word: str) -> list[int]:
+    """The file's page numbers that have this word, or these words in a row. Capitals do not matter."""
+    words = word.split()
+    if not words:
+        raise Refused(400, "Type a word to find.")
+    _titled(db, source_id)
+    exact = re.compile(r"\s+".join(map(re.escape, words)), re.IGNORECASE)
+    # The database only narrows it down, by the longest word. "_" stands for any one character there, so
+    # nothing a person types can act as a wildcard that is wider than that.
+    rough = re.sub(r"[^\w]", "_", max(words, key=len))
+    pages, last = set(), -1
+    try:
+        # Supabase returns at most 1000 rows at a time, so carry on after the last one until there are none.
+        while rows := (
+            db.table("chunks").select("content, pages, chunk_index").eq("source_id", source_id)
+            .ilike("content", f"%{rough}%").gt("chunk_index", last).order("chunk_index").execute().data
+        ):
+            last = rows[-1]["chunk_index"]
+            for row in rows:
+                marks = row["pages"]
+                if not marks:
+                    raise Refused(409, NO_PAGES)
+                for mark, end in zip(marks, [m["start"] for m in marks[1:]] + [len(row["content"])]):
+                    if exact.search(row["content"][mark["start"] : end]):
+                        pages.add(mark["pdf_page"])
+    except APIError as error:
+        if error.code in MISSING_COLUMN:
+            raise Refused(409, NO_COLUMN)
+        raise
+    return sorted(pages)
+
+
+def read_page(db: Client, source_id: str, pdf_page: int | None = None, printed: int | None = None) -> dict:
+    """One page, rebuilt from the stored text. With no number, the first page that has text."""
+    title = _titled(db, source_id)
 
     def chunks_with(**mark) -> list[dict]:
         query = db.table("chunks").select("content, pages").eq("source_id", source_id)
@@ -133,7 +175,7 @@ def read_page(db: Client, source_id: str, pdf_page: int | None = None, printed: 
     try:
         first = db.table("chunks").select("pages").eq("source_id", source_id).eq("chunk_index", 0).execute().data
         if not first or not first[0]["pages"]:
-            raise Refused(409, "This manual has no page numbers yet. RUNBOOK.md says how to add them.")
+            raise Refused(409, NO_PAGES)
         if printed is not None:
             marks = [m for c in chunks_with(printed=printed) for m in c["pages"] if m["printed"] == printed]
             pdf_page = marks[0]["pdf_page"] if marks else printed
@@ -147,7 +189,7 @@ def read_page(db: Client, source_id: str, pdf_page: int | None = None, printed: 
         chunks = chunks_with(pdf_page=pdf_page)
     except APIError as error:
         if error.code in MISSING_COLUMN:
-            raise Refused(409, "Pages need a database step first: run 002_chunk_pages.sql.")
+            raise Refused(409, NO_COLUMN)
         raise
     if not chunks:
         raise Refused(404, f"PDF page {pdf_page} has no text.")
@@ -165,7 +207,7 @@ def read_page(db: Client, source_id: str, pdf_page: int | None = None, printed: 
     near = {m["pdf_page"] for c in chunks for m in c["pages"]}
     return {
         "source_id": source_id,
-        "title": manual[0]["title"],
+        "title": title,
         "pdf_page": pdf_page,
         "printed": label,
         "before": max((p for p in near if p < pdf_page), default=None),

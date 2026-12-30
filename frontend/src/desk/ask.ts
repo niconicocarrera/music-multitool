@@ -58,6 +58,19 @@ export function wholePage({ source_id, title, pdf_page, printed, before, after, 
   return { ...page, mark: '', at: { source: source_id, pdf: pdf_page, before, after } }
 }
 
+/** A word someone is looking for, and the file's page numbers that have it. */
+export type Found = { source: string; word: string; pages: number[] }
+
+/** Cuts a page at every place the word is, so each odd piece is a match. Line breaks inside it do not matter. */
+export function cutAt(text: string, word: string): string[] {
+  const words = word.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return words.length ? text.split(new RegExp(`(${words.join('\\s+')})`, 'gi')) : [text]
+}
+
+/** Where to look next. After the last page it carries on from the first. */
+export const nextMatch = (pages: number[], from: number): number | undefined => pages.find((p) => p > from) ?? pages[0]
+export const previousMatch = (pages: number[], from: number): number | undefined => pages.filter((p) => p < from).pop() ?? pages[pages.length - 1]
+
 /** True when the answer was written from this manual. */
 export const uses = (answer: Answer, source: string) =>
   [...answer.steps.map((s) => s.page), ...(answer.written?.pages ?? [])].some((p) => p.at?.source === source)

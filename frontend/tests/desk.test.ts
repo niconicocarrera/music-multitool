@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closest, linkPages, pagesOf, reason, refused, route, tries, filterSources, nameOf, uses, wholePage } from '../src/desk/ask.ts'
+import { cutAt, nextMatch, previousMatch, closest, linkPages, pagesOf, reason, refused, route, tries, filterSources, nameOf, uses, wholePage } from '../src/desk/ask.ts'
 import type { Answer } from '../src/desk/ask.ts'
 import type { Source } from '../src/types/index.ts'
 import { starter, STARTERS } from '../src/desk/content.ts'
@@ -155,4 +155,17 @@ test('a page opened from the library has no mark, and an answer knows its manual
   assert.deepEqual(page, { id: 's:49', title: 'SP-404SX Manual', label: 'p. 47', text: 'Hold FUNC.', mark: '', at: { source: 's', pdf: 49, before: 48, after: null } })
   const answer = { kind: 'passages', q: '', lead: '', gap: '', steps: closest([sp], 'midi') } as Answer
   assert.ok(uses(answer, 's') && !uses(answer, 'b') && !uses(STARTERS[0], 's'))
+})
+
+test('a word is marked wherever it is on the page, and nothing typed acts as a pattern', () => {
+  const marked = (text: string, word: string) => cutAt(text, word).filter((_, i) => i % 2)
+  assert.deepEqual(marked('Sync, then SYNC\nagain. Synced.', 'sync'), ['Sync', 'SYNC', 'Sync'])
+  assert.deepEqual(marked('Hold MIDI\nsync now', 'midi sync'), ['MIDI\nsync'])
+  assert.deepEqual(marked('[FUNC] at 100% (max)', '100% (max)'), ['100% (max)'])
+  assert.deepEqual([marked('abc', '.'), marked('abc', ' ')], [[], []])
+  assert.equal(cutAt('a sync b', 'sync').join(''), 'a sync b')
+})
+
+test('looking for the next match goes round', () => {
+  assert.deepEqual([nextMatch([3, 7], 3), nextMatch([3, 7], 7), previousMatch([3, 7], 7), previousMatch([3, 7], 3), nextMatch([], 3)], [7, 3, 3, 7, undefined])
 })

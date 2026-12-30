@@ -1,5 +1,6 @@
 import io
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -52,6 +53,15 @@ class Query:
         self.keep.append(lambda r: r.get(column) == value)
         return self
 
+    def gt(self, column, value):
+        self.keep.append(lambda r: r[column] > value)
+        return self
+
+    def ilike(self, column, pattern):
+        like = "".join({"%": ".*", "_": "."}.get(c, re.escape(c)) for c in pattern)
+        self.keep.append(lambda r: re.fullmatch(like, r[column], re.IGNORECASE | re.DOTALL))
+        return self
+
     def in_(self, column, values):
         self.keep.append(lambda r: r.get(column) in values)
         return self
@@ -88,12 +98,13 @@ class Query:
                 self.store.tables["chunks"] = [c for c in self.store.tables["chunks"] if c["source_id"] not in gone]
         if self.sort:
             rows.sort(key=lambda r: r[self.sort[0]], reverse=self.sort[1])
-        return SimpleNamespace(data=rows)
+        return SimpleNamespace(data=rows[: self.store.most])
 
 
 class Store:
     def __init__(self):
         self.tables, self.broken = {"sources": [], "chunks": [], "answer_cache": []}, {}
+        self.most = 1000  # rows in one reply, as on Supabase
 
     def table(self, name):
         return Query(self, name)
@@ -218,3 +229,24 @@ def test_a_manual_from_before_page_numbers_says_so(client, store):
 def test_a_manual_with_no_printed_numbers_counts_the_file_pages(client):
     pages = f"/sources/{last(add(client, make_pdf(*[t.split('. ', 1)[1] for t in LONG])))['source_id']}/pages"
     assert client.get(pages, params={"printed": 5}).json()["pdf_page"] == 5
+
+
+def test_a_word_is_found_on_every_page_that_has_it(client, store):
+    pdf = make_pdf("Cover", *LONG[:3], "Hold [FUNC], then MIDI  sync at 100%.", *LONG[3:6], "midi Sync again")
+    find = f"/sources/{last(add(client, pdf))['source_id']}/find"
+    store.most = 1  # as if the manual had thousands of parts
+    found = lambda word: client.get(find, params={"word": word}).json()["pages"]  # noqa: E731
+    assert found("KNOB") == [2, 3, 4, 6, 7, 8]
+    assert found("knob 2") == [3]
+    assert found("midi sync") == [5, 9], "line breaks and double spaces in the PDF do not matter"
+    assert found("[func]") == found("100%") == [5]
+    assert found("1%%%") == found("k_ob") == found(".*") == found("resonator") == [], "nothing typed is a wildcard"
+    assert client.get(find, params={"word": "  "}).status_code == 400
+    assert client.get(find, params={"word": "x" * 81}).status_code == 422
+    assert client.get("/sources/none/find", params={"word": "a"}).status_code == 404
+
+
+def test_a_word_cannot_be_found_before_page_numbers(client, store):
+    store.tables["sources"] = [{"id": "old", "title": "Old", "flagged": False}]
+    store.tables["chunks"] = [{"source_id": "old", "chunk_index": 0, "content": "sync", "pages": None}]
+    assert client.get("/sources/old/find", params={"word": "sync"}).status_code == 409

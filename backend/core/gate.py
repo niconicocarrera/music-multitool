@@ -24,7 +24,7 @@ PUBLIC = {("GET", "/health"), ("GET", "/auth/config"), ("POST", "/auth/google"),
 MEMBER = [
     ("GET", re.compile(r"/auth/me")),
     ("GET", re.compile(r"/sources")),
-    ("GET", re.compile(r"/sources/[^/]+/pages")),
+    ("GET", re.compile(r"/sources/[^/]+/(pages|find)")),
     ("POST", re.compile(r"/query")),
     ("POST", re.compile(r"/retrieve")),
 ]

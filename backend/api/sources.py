@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
 from core import library
 from db.client import get_db
@@ -26,5 +26,14 @@ def read_page(source_id: str, pdf: int | None = None, printed: int | None = None
     """One page as text: by its number in the file, by its printed number, or the first one."""
     try:
         return library.read_page(db, source_id, pdf, printed)
+    except library.Refused as error:
+        raise HTTPException(error.status, error.message)
+
+
+@router.get("/{source_id}/find")
+def find_word(source_id: str, word: str = Query(max_length=80), db: Client = Depends(get_db)):
+    """The pages that have a word, by their number in the file. No model runs."""
+    try:
+        return {"pages": library.find_word(db, source_id, word)}
     except library.Refused as error:
         raise HTTPException(error.status, error.message)
