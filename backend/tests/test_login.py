@@ -296,6 +296,12 @@ def test_a_half_finished_setup_does_not_start(change):
         auth.load_settings({**SETTINGS, **change})
 
 
+def test_cloud_run_is_never_open_to_everyone_by_mistake():
+    with pytest.raises(RuntimeError):
+        auth.load_settings({"K_SERVICE": "multi"})
+    assert auth.load_settings({"K_SERVICE": "multi", "PUBLIC_MODE": "true"}) is None
+
+
 def test_login_is_off_unless_asked_for():
     assert auth.load_settings({}) is None
     assert SECRET not in repr(auth.load_settings(SETTINGS))

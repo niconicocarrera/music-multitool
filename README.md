@@ -54,7 +54,9 @@ than one drawn from a manufacturer manual. It rates the sources, not the answer.
 ## Layout
 
 ```
+Dockerfile   the page and the backend in one container
 backend/
+  web.py     what the container runs: the page at /, the backend under /api
   api/       ingest, query, sources, admin, sessions
   core/      rag.py (cache check, chunk search, generation, cache write)
              embeddings.py (fastembed singleton, warmed on startup)

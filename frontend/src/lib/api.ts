@@ -1,8 +1,7 @@
 import type { AddStep, ManualPage, Person, QueryResponse, SearchResponse, Source, Session, Message } from '../types'
 import { getModel } from './model'
 
-// In dev, Vite proxies /api → localhost:8000
-// In production, VITE_API_URL points to the deployed Railway backend
+// In dev, Vite proxies /api to localhost:8000. In the container, backend/web.py serves both at one address.
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 export async function askQuestion(question: string, signal?: AbortSignal): Promise<QueryResponse> {
@@ -33,7 +32,9 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
 /** The server's own words for what went wrong, or an empty message when it had none. */
 async function refusal(res: Response): Promise<Error> {
   const body = await res.json().catch(() => null) as { detail?: unknown } | null
-  return new Error(typeof body?.detail === 'string' ? body.detail : '')
+  // Cloud Run turns away a very large file itself, with a page of its own.
+  const tooBig = res.status === 413 ? 'That file is too big for this server.' : ''
+  return new Error(typeof body?.detail === 'string' ? body.detail : tooBig)
 }
 
 /** Null when no server answers. `person` is null when nobody is signed in. */

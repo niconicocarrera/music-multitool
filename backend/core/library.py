@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import threading
 from collections.abc import Iterator
 
@@ -13,7 +14,7 @@ from core.embeddings import embed_batches
 
 log = logging.getLogger("uvicorn.error")
 
-MAX_MB = 150  # The SP-404SX manual is 70 MB
+MAX_MB = int(os.environ.get("MAX_UPLOAD_MB") or 150)  # The SP-404SX manual is 70 MB
 ROWS_PER_INSERT = 100
 MISSING_COLUMN = {"PGRST204", "42703"}  # the pages column, before 002_chunk_pages.sql has run
 

@@ -1,0 +1,18 @@
+# What "gcloud run deploy --source ." uploads. Only these. Keep in step with .dockerignore.
+/*
+!/Dockerfile
+!/.dockerignore
+!/backend/
+!/frontend/
+.env
+.env.*
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+.models/
+.DS_Store
+tests/
+.claude/

@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- One container for the page and the backend at one address, for Cloud Run. It refuses to start without the sign-in settings, and the page may only talk to itself, Google sign-in and OpenRouter. The old container files (Railway, backend only) are gone. Every build step was run by hand on a Mac and the result started in 3 seconds with no internet. The image itself is not built yet: there is no Docker here.
 - Sign-in with Google, off by default (`REQUIRE_LOGIN`). One gate in front of every route refuses by default and runs before a request body is read. Members can ask and read, admins can change the library, and each person has a limit. The member list is the Network portal's. Checked with a test key in place of Google's: real Google sign-in is not tried yet.
 - Ask in the shell (`/desk.html`) is connected. With no model it shows the closest passages, which costs nothing and never uses the server's key. With a visitor's own model it shows the written answer.
 - Page numbers in an answer open the page, with the matching lines highlighted. A page the model was not given is called out. `/query` now returns the passages it used.

@@ -84,14 +84,57 @@ A passage shows the number printed on the page. Where none can be read, it says 
 
 ## Put it on the internet
 
-- The container starts with `PUBLIC_MODE=true`, which turns off uploads, admin and chat history. To run it with sign-in, set `PUBLIC_MODE=false` and everything under "Sign-in".
-- Leave `ANTHROPIC_API_KEY` unset, or callers spend your credit.
-- Without sign-in there is no rate limit. Put one in front before sharing the address.
-- Manuals belong to their makers. Check you may share the text before serving passages to the public.
+One container holds the page and the backend at one address (`Dockerfile`, `backend/web.py`). It refuses to start until every sign-in setting is there. The search model is inside it, so it needs no download to start.
 
-`docker compose up --build` runs the same container locally. Use `PUBLIC_MODE=false docker compose up` to upload manuals.
+It goes to Google Cloud Run. These commands have not been run yet: check each reply before the next one.
 
-- Update the backend before the frontend. The window shell at `/desk.html` needs the passages that the newer `/query` returns.
+**Once, to set up.** Make the project and its billing in the Google Cloud console, add a budget alert there, and install `gcloud`. Then, in this folder:
+
+```bash
+gcloud config set project PROJECT_ID
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+```
+
+The build account may build and nothing more. The server gets an account of its own, which can read its secrets and nothing else:
+
+```bash
+gcloud projects add-iam-policy-binding PROJECT_ID --role roles/run.builder --member "serviceAccount:$(gcloud projects describe PROJECT_ID --format 'value(projectNumber)')-compute@developer.gserviceaccount.com"
+gcloud iam service-accounts create multi-server
+```
+
+Three secrets. The first two ask you to paste, so nothing lands in the terminal history. `multi-members-token` is the same value as the portal's `MEMBER_TOKEN`; skip it to start with admins only.
+
+```bash
+read -rs "v?Supabase service key: " && printf %s "$v" | gcloud secrets create multi-supabase-key --data-file=-; unset v
+read -rs "v?Members token: " && printf %s "$v" | gcloud secrets create multi-members-token --data-file=-; unset v
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets create multi-session-secret --data-file=-
+for s in multi-supabase-key multi-members-token multi-session-secret; do gcloud secrets add-iam-policy-binding $s --role roles/secretmanager.secretAccessor --member serviceAccount:multi-server@PROJECT_ID.iam.gserviceaccount.com; done
+```
+
+**Each time, to ship.** Look at what will be uploaded first: no `.env`, nothing private.
+
+```bash
+gcloud meta list-files-for-upload
+gcloud run deploy multi --source . --region us-central1 \
+  --service-account multi-server@PROJECT_ID.iam.gserviceaccount.com --allow-unauthenticated \
+  --memory 1Gi --cpu 1 --max 1 \
+  --set-env-vars "^;^SUPABASE_URL=...;GOOGLE_CLIENT_ID=...;ADMIN_EMAILS=...;MAX_UPLOAD_MB=30;MEMBERS_URL=https://PORTAL/svc/member" \
+  --update-secrets SUPABASE_SERVICE_KEY=multi-supabase-key:latest,SESSION_SECRET=multi-session-secret:latest,MEMBERS_TOKEN=multi-members-token:latest
+```
+
+To start with admins only, leave out `MEMBERS_URL` and `MEMBERS_TOKEN`. The first time, add the address it prints to the Google client (see "Sign-in").
+
+- `--allow-unauthenticated` lets people reach the sign-in page. The gate in the server decides what they may do.
+- `--max 1` keeps the limits exact and the bill small.
+- Leave `ANTHROPIC_API_KEY` unset, or members' questions spend your credit.
+- Cloud Run takes requests up to 32 MB, so the limit there is 30 MB. Add a bigger manual, like the SP-404SX one, from your own computer: it is the same library.
+- Manuals belong to their makers. Check you may share the text before letting others in.
+
+**After it ships:** `ADDRESS/api/health` says `"login":true`, and `ADDRESS/api/sources` in a private window says you are not signed in.
+
+**To go back:** `gcloud run services update-traffic multi --region us-central1 --to-revisions OLDER=100` (names from `gcloud run revisions list --service multi --region us-central1`).
+
+**On your own computer:** `docker compose up --build` runs the same container at `localhost:8000`, with login off and open to this computer only.
 
 ## Hand it over
 

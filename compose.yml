@@ -1,7 +1,10 @@
+# The real container on your own computer, at http://localhost:8000. Login is off, so it listens to this computer only.
+# To try sign-in, set REQUIRE_LOGIN=true and put the settings from RUNBOOK.md, "Sign-in", in backend/.env.
 services:
-  backend:
-    build: backend
+  multi:
+    build: .
     ports: ["127.0.0.1:8000:8000"]
     env_file: backend/.env
     environment:
-      PUBLIC_MODE: ${PUBLIC_MODE:-true}
+      REQUIRE_LOGIN: ${REQUIRE_LOGIN:-false}
+      PUBLIC_MODE: ${PUBLIC_MODE:-false}

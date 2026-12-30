@@ -50,6 +50,9 @@ def load_settings(env=os.environ) -> Settings | None:
     """None when login is off. A half-finished setup stops the server instead of opening it."""
     switch = env.get("REQUIRE_LOGIN", "").strip().lower()
     if switch in ("", "false"):
+        # Cloud Run sets K_SERVICE. An open server there would let anyone change the library.
+        if env.get("K_SERVICE") and env.get("PUBLIC_MODE", "").lower() != "true":
+            raise RuntimeError("On Cloud Run, set REQUIRE_LOGIN=true, or PUBLIC_MODE=true for a read-only server.")
         return None
     if switch != "true":
         raise RuntimeError("REQUIRE_LOGIN must be true or false.")

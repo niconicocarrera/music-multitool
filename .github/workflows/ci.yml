@@ -48,10 +48,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t multitool backend
-      - name: The container starts, and serves no unprotected routes
+      - run: docker build -t multi .
+      - name: Without sign-in settings it refuses to start
+        run: timeout 60 docker run --rm multi 2>&1 | grep "REQUIRE_LOGIN needs"
+      - name: With them it starts with no internet, shows the page, and lets no stranger in
         run: |
-          docker run -d --name multitool -p 8000:8000 multitool
-          curl --silent --retry 20 --retry-delay 1 --retry-all-errors --fail localhost:8000/health
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/admin/sources)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/sessions)" = 404
+          docker network create --internal closed
+          docker run -d --name multi --network closed -e GOOGLE_CLIENT_ID=ci -e ADMIN_EMAILS=ci@example.com \
+            -e SESSION_SECRET="$(openssl rand -hex 32)" multi
+          web="http://$(docker inspect -f '{{.NetworkSettings.Networks.closed.IPAddress}}' multi):8000"
+          curl --silent --retry 30 --retry-delay 1 --retry-all-errors --fail "$web/api/health" || { docker logs multi; exit 1; }
+          curl --silent --fail "$web/" | grep -q MULTI
+          for path in sources admin/sources sessions docs; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' "$web/api/$path")" = 401
+          done

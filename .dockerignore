@@ -1,0 +1,16 @@
+# Only these two folders go in. Keep in step with .gcloudignore.
+*
+!backend
+!frontend
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.tsbuildinfo
+**/.models
+**/.DS_Store
+**/tests
+**/.claude
