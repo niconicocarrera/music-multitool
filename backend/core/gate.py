@@ -1,15 +1,14 @@
-"""The one door in front of every route when login is on.
+"""The one door in front of every route when login is on, and a smaller one for a server on your own computer.
 
-It runs before a request body is read, so a stranger cannot make the server take in an upload. It
+Gate runs before a request body is read, so a stranger cannot make the server take in an upload. It
 refuses by default: a route that is not listed here is for admins only, so a new route starts closed.
 """
 
 import logging
 import re
 from collections import Counter
-from urllib.parse import urlsplit
 
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -35,6 +34,7 @@ UPLOADS = {"/ingest/pdf", "/ingest/pdf/steps"}
 EVERY_REQUEST = ((240, 60),)
 EVERY_ASK = ((20, 60), (300, 86400))
 ASKS_AT_ONCE = 3  # a slow model holds one of the 40 workers for up to a minute
+LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECASE)
 SMALL_BODY = 64_000
 UPLOAD_BODY = (MAX_MB + 1) * 1_000_000
 
@@ -53,6 +53,32 @@ def _no(status: int, message: str, headers: dict | None = None) -> JSONResponse:
 def _signed_out(message: str) -> JSONResponse:
     # The page reads this header. A 401 alone can also mean that a model provider rejected a key.
     return _no(401, message, {"X-Signed-Out": "1"})
+
+
+def _same_site(origin: str | None, host: str | None) -> bool:
+    return origin in (f"https://{host}", f"http://{host}")
+
+
+class LocalOnly:
+    """Login off: only this computer's own pages may use the server.
+
+    Any website you have open can send a form to localhost, and can point its own name at 127.0.0.1. Without
+    this, it could add text to the library, read the chat history, or ask questions on your API key.
+    """
+
+    def __init__(self, app, origins: list[str]):
+        self.app, self.origins = app, origins
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = Headers(scope=scope)
+            host, origin = headers.get("host"), headers.get("origin")
+            if not LOCAL_HOST.fullmatch(host or ""):
+                return await _no(403, "With login off, open this server at localhost.")(scope, receive, send)
+            safe = scope["method"] in ("GET", "HEAD") or origin is None  # programs such as the MCP server send none
+            if not safe and origin not in self.origins and not _same_site(origin, host):
+                return await _no(403, "That request came from another site.")(scope, receive, send)
+        await self.app(scope, receive, send)
 
 
 class Gate:
@@ -102,8 +128,7 @@ class Gate:
 
         # Browsers always name the page a change comes from. Another site cannot fake it.
         if method not in ("GET", "HEAD"):
-            origin = request.headers.get("origin", "")
-            if not origin or urlsplit(origin).netloc != request.headers.get("host"):
+            if not _same_site(request.headers.get("origin"), request.headers.get("host")):
                 return _no(403, "That request came from another site.")
 
         if ("GET" if method == "HEAD" else method, path) in PUBLIC:

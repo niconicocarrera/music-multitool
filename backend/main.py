@@ -5,14 +5,14 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-from api.ingest import router as ingest_router
+from api.ingest import router as ingest_router, url_router
 from api.query import router as query_router
 from api.sources import router as sources_router
 from api.admin import router as admin_router
 from api.sessions import router as sessions_router
 from api.auth import auth_router
 from core.auth import GoogleKeys, Limits, Members, load_settings
-from core.gate import Gate
+from core.gate import Gate, LocalOnly
 
 app = FastAPI(title="Music Multitool API", version="0.1.0")
 
@@ -52,6 +52,9 @@ if CAN_EDIT:
     app.include_router(admin_router)
     app.include_router(sessions_router)
 
+if CAN_EDIT and not login:
+    app.include_router(url_router)
+    app.add_middleware(LocalOnly, origins=ALLOWED_ORIGINS)
 if login:
     members = Members(login)
     app.include_router(auth_router(login, members, GoogleKeys(), CAN_EDIT))

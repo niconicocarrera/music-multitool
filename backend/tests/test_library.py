@@ -113,7 +113,7 @@ def store(monkeypatch):
 
 @pytest.fixture
 def client(store):
-    return TestClient(main.app)
+    return TestClient(main.app, base_url="http://localhost:8000")
 
 
 def add(client, pdf, name="mavis.pdf", title="Moog Mavis Manual", path="/ingest/pdf/steps"):

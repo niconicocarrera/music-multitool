@@ -13,6 +13,8 @@ from db.client import get_db
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/ingest", tags=["ingest"])
+# Fetches any address it is given, so only a server on your own computer has it (main.py).
+url_router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 
 def _tags(gear_tags: str) -> list[str]:
@@ -60,7 +62,7 @@ def ingest_pdf_steps(steps: Iterator[dict] = Depends(pdf_steps)):
     return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
-@router.post("/url")
+@url_router.post("/url")
 def ingest_url(
     url: str = Form(...),
     title: str = Form(...),

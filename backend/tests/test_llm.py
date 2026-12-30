@@ -114,7 +114,7 @@ def test_query_endpoint_uses_the_header_key(provider, make_db, make_chunk, monke
     app.dependency_overrides[get_db] = lambda: make_db(chunks=[make_chunk()])
     calls = provider(body=reply("Channel 10."))
     try:
-        client = TestClient(app)
+        client = TestClient(app, base_url="http://localhost:8000")
         body = {"question": "q", "provider": "huggingface", "model": "some/model"}
         response = client.post("/query", json=body, headers={"X-Model-Key": "user-key"})
         assert response.json()["answer"] == "Channel 10."
