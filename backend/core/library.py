@@ -86,7 +86,7 @@ def add_pdf(db: Client, file_bytes: bytes, filename: str, title: str, tags: list
         chunks = chunk_pdf(file_bytes)
     except Exception:  # pypdf raises many kinds of error on a broken file
         log.exception("Could not read %s", filename)
-        raise Refused(422, "I could not open that file. It may be damaged or locked with a password.")
+        raise Refused(422, "I could not open that file. It may be damaged, locked with a password, or far bigger inside than it looks.")
     if not chunks:
         raise Refused(422, "This PDF is pictures of pages, so I cannot read it. Look for a version with text you can select.")
     _refuse_duplicate(db, chunks)

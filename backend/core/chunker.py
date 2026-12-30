@@ -1,10 +1,10 @@
-import io
 import re
 from bisect import bisect_left, bisect_right
 from collections import Counter
 
 import tiktoken
-from pypdf import PdfReader
+
+from core.read_pdf import extract_pdf_pages
 
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
@@ -23,11 +23,6 @@ def chunk_text(text: str) -> list[dict]:
         i += CHUNK_SIZE - CHUNK_OVERLAP
         index += 1
     return chunks
-
-
-def extract_pdf_pages(file_bytes: bytes) -> list[str]:
-    # Postgres cannot store a NUL, and some PDFs have them.
-    return [(page.extract_text() or "").replace("\x00", "") for page in PdfReader(io.BytesIO(file_bytes)).pages]
 
 
 def printed_numbers(pages: list[str]) -> list[int | None]:
