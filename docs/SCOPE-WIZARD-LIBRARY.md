@@ -1,6 +1,6 @@
 # Scope: one wizard, and a real library
 
-_2026-12-29. From Nico's first hands-on pass. Built so far: slice 1, and slice 2 except finding a word. Written so that someone new, or a smaller model, can build one slice at a time without asking what was meant._
+_2026-12-29. From Nico's first hands-on pass. Built so far: slices 1 to 3, and slice 4 switched off until a model is measured (see `LOG.md`, 2026-12-30). Written so that someone new, or a smaller model, can build one slice at a time without asking what was meant._
 
 ## In short
 
@@ -12,12 +12,12 @@ _2026-12-29. From Nico's first hands-on pass. Built so far: slice 1, and slice 2
 
 | Window | Job | Today | Missing |
 |---|---|---|---|
-| Wizard | Takes any request and sends it to the right window | Word rules only. Knows Ask and Transcode | Library, Manual, model settings, memory of what is on screen |
-| Ask | Answers a question from the manuals | Works | Asking about one chosen manual |
-| Library | The shelf: add, find, open, remove | Works | "Ask about this one" |
-| Manual | The open book: read any page | Opens from Library or an answer. Previous, next, go to page | Finding a word |
-| DJ Transcode | Builds a convert command | Works | Being filled in by the wizard |
-| Model settings | Connect your own model | Hidden inside Ask | Move it next to the wizard, since it now powers everything |
+| Wizard | Takes any request and sends it to the right window | Runs every window by rules. A model can help, off by default | A measured model |
+| Ask | Answers a question from the manuals | Works, for all manuals or one | Nothing |
+| Library | The shelf: add, find, open, remove | Works | Nothing |
+| Manual | The open book: read any page | Opens from Library or an answer. Previous, next, go to page, find a word | The real page as a picture |
+| DJ Transcode | Builds a convert command | Works, and the wizard fills it in | Nothing |
+| Model settings | Connect your own model | Next to the wizard | Nothing |
 
 ## How the windows hand work to each other
 
@@ -134,7 +134,7 @@ Each one ships alone and is checked in the browser at 1366 x 768 and 375 x 812.
 | 1 | Library: add, find, remove, and the backend faults above | A new PDF goes from file to a cited answer. Every case in the table was tried |
 | 2 | Manual: open and page through any manual | Any page of both manuals opens from Library |
 | 3 | Shared state, action list and handoffs, by rules only | Every handoff in the table works with no model connected |
-| 4 | The model step of the wizard | On 60 or more phrases, no unsafe action runs, and a 7B model gets 80% right. Below that it stays off for small models |
+| 4 | The model step of the wizard | On 60 or more phrases, no unsafe action runs, and a 7B model gets 80% right. Below that it stays off for small models. Rules and search alone get 81% on the 70 phrases, so it must beat that too |
 | 5 | Visitors' own manuals | Depends on the decision below |
 
 Slice 4 comes after slice 3 because the model only chooses between things that already work.

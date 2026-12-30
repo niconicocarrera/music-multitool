@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+Built away from the Mac, on a branch cut from `multi-desk` at `bd372de`. Checked on Linux with stand-ins for the database, the search and the model. Nothing was run on the live database, a real model or Cloud Run.
+
+- Manual can find a word. It marks every match and steps through the pages that have it.
+- The wizard runs every window from one list, `backend/core/actions.json`: open a page, show, add or remove a manual, fill in DJ Transcode, open the model settings. All of it works by rules, with no model. Removing always asks first.
+- "Ask about this one" keeps a question to one manual. It needs `backend/db/migrations/001_device_filter.sql` on the live database. Until then the app says so, and ordinary questions work as before. The limit goes by device, so two manuals for one device are searched together.
+- That SQL also makes such a search exact. On made-up data in a test Postgres, the old search index returned nothing for 46 of 50 questions kept to a small manual. Ordinary searches may lose passages the same way, which could be part of why the eval found only 10 of 16. That is not verified: compare the eval before and after.
+- The model step of the wizard is built and off (`WIZARD_MODEL=true` turns it on). It uses the visitor's own model, never the server's key. A pick that fails a check becomes a question back, and a failed call becomes a search. A question then takes two model calls when no rule matched, and both count toward the person's limit.
+- `eval/run-wizard.ts` measures a model on the phrases. With no model, rules and search already get 57 of 70 (81%), so the 80% bar alone proves nothing: the runner also asks that a model beats that. The rules were written with these phrases in view, so 81% is flattering. New phrases from musicians would tell more.
+- The PDF memory limit works on Linux: a 668 KB file that unpacks to 686 MB is stopped in under a second, and an ordinary 70 MB file still reads. A test now covers it. Not tried inside Cloud Run.
+- The page asks the server for the action list, because the container build copies only `frontend/` when it builds the page.
+- Tests: 210 backend, 19 MCP, 28 frontend, and the build. The SQL ran twice in a row on Postgres 16. CI has a new job for it, which has not run on GitHub yet. Looked at in Chromium at 1366 x 768 and 375 x 812, not in Safari or on a real phone. The container image was not built.
+- `RUNBOOK.md` does not mention the SQL step or `WIZARD_MODEL` yet, because the deploy was being worked on at the same time.
+
+Earlier the same day:
+
 - Security audit and load test (`security/AUDIT-2026-12-30.md`). Nobody got in without signing in, and no member got past the gate. Nine problems fixed, one accepted.
 - The serious one was at home: with login off, any website open in the browser could add text to the library and spend the API key. The server now answers only to its own page and to programs that are not a browser.
 - With 10 people searching, some requests failed: every thread shared one HTTP/2 connection to the database. After the fixes, 40 people had no failures, in 494 MB of memory where it was 1,247.
